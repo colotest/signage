@@ -141,6 +141,9 @@ export async function finalizeLinkMediaUpload(
     height: number | null;
     durationSeconds: number | null;
   },
+  // Where in the Snow Globe it should go, if this folder feeds one (see
+  // lib/snowGlobe/additions).
+  snowGlobeRequest?: string | null,
 ) {
   const admin = createAdminClient();
   const folder = await requireLinkFolder(admin, linkToken);
@@ -161,7 +164,9 @@ export async function finalizeLinkMediaUpload(
     upload_link_folder_id: folder.id,
   });
   if (error) throw new Error(error.message);
-  if (await queueAdditions(admin, folder.id, { id: mediaItemId, name, mediaType: mediaTypeFromMime(mimeType) })) {
+  if (
+    await queueAdditions(admin, folder.id, { id: mediaItemId, name, mediaType: mediaTypeFromMime(mimeType) }, snowGlobeRequest)
+  ) {
     const origin = await appOrigin();
     after(() => kickAdditions(origin));
   }

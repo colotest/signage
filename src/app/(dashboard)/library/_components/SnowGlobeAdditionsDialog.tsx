@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { MAX_REQUEST_LENGTH } from "@/lib/snowGlobe/limits";
 import { CheckIcon } from "@/components/icons/PlaybackIcons";
 import { POPUP_BLUE_BUTTON, Popup } from "@/components/ui/Popup";
 import { Spinner } from "@/components/ui/Spinner";
@@ -16,7 +17,7 @@ const SHOWN = 30;
 
 const STATUS_LABEL: Record<SnowGlobeAddition["status"], string> = {
   pending: "Waiting its turn",
-  working: "Claude and FLUX are working on it…",
+  working: "FLUX is painting it in…",
   ready: "Ready to go in",
   applied: "In the picture",
   declined: "Not added",
@@ -102,10 +103,10 @@ export function SnowGlobeAdditionsDialog({ item, open, onClose }: { item: MediaI
     }
   }
 
-  async function change(additionId: string, kind: "apply" | "undo" | "discard" | "retry") {
+  async function change(additionId: string, kind: "apply" | "undo" | "discard" | "retry", request?: string) {
     setBusy(additionId);
     setError(null);
-    const failed = await changeSnowGlobeAddition(item.id, additionId, kind).catch(reloadMessage);
+    const failed = await changeSnowGlobeAddition(item.id, additionId, kind, request).catch(reloadMessage);
     setBusy(null);
     if (failed) setError(failed);
     else router.refresh();
@@ -126,9 +127,9 @@ export function SnowGlobeAdditionsDialog({ item, open, onClose }: { item: MediaI
       <div className="flex h-full min-h-0 flex-col gap-4 px-1 pb-4">
         <div className="flex flex-col gap-3">
           <p className="text-[12px] text-muted">
-            Pictures uploaded into the folder below are worked into the Snow Globe&apos;s picture: Claude looks at each one
-            and decides where it goes, and FLUX paints it in. Hand out the folder&apos;s upload link (from its ⋯ menu) to
-            let people send pictures without an account.
+            Pictures uploaded into the folder below are painted into the Snow Globe&apos;s picture by FLUX, where the
+            uploader asked. Hand out the folder&apos;s upload link (from its ⋯ menu): its page then asks where each picture
+            should go.
           </p>
           <label className="flex items-center justify-between gap-3 text-[14px]">
             <span>Folder</span>
@@ -162,7 +163,8 @@ export function SnowGlobeAdditionsDialog({ item, open, onClose }: { item: MediaI
             <span className="flex flex-col">
               <span>Put them in without asking</span>
               <span className="text-[12px] text-muted">
-                Otherwise each one waits here for you to look it over before the screens show it.
+                Otherwise each one waits here for you to look it over. Without asking, only FLUX&apos;s own filter stands
+                between an upload and the screens.
               </span>
             </span>
             <Switch
@@ -193,7 +195,7 @@ export function SnowGlobeAdditionsDialog({ item, open, onClose }: { item: MediaI
                   upload={addition.source_id ? uploads.get(addition.source_id) : undefined}
                   busy={busy === addition.id}
                   undoable={addition.id === lastApplied}
-                  onChange={(kind) => change(addition.id, kind)}
+                  onChange={(kind, request) => change(addition.id, kind, request)}
                 />
               ))}
             </ul>
@@ -215,8 +217,10 @@ function AdditionRow({
   upload: MediaItem | undefined;
   busy: boolean;
   undoable: boolean;
-  onChange: (kind: "apply" | "undo" | "discard" | "retry") => void;
+  onChange: (kind: "apply" | "undo" | "discard" | "retry", request?: string) => void;
 }) {
+  // Changing where it goes, and making it again.
+  const [rewording, setRewording] = useState<string | null>(null);
   const url = (path: string) => mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, path);
   const result = addition.result_path ? url(addition.result_path) : null;
   const inProgress = addition.status === "pending" || addition.status === "working";
@@ -245,7 +249,36 @@ function AdditionRow({
         <span className="text-[12px] text-muted">
           {STATUS_LABEL[addition.status]} · {new Date(addition.created_at).toLocaleString()}
         </span>
+        <span className="text-[12px] leading-snug">
+          {addition.request ? <>Asked for: &ldquo;{addition.request}&rdquo;</> : <span className="text-muted">No place given</span>}
+        </span>
         {addition.note && <span className="text-[12px] leading-snug">{addition.note}</span>}
+        {rewording !== null && (
+          <form
+            className="mt-1 flex gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              onChange("retry", rewording);
+              setRewording(null);
+            }}
+          >
+            <input
+              type="text"
+              autoFocus
+              value={rewording}
+              maxLength={MAX_REQUEST_LENGTH}
+              onChange={(e) => setRewording(e.target.value)}
+              placeholder="Where it goes, e.g. on the roof"
+              className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-border bg-transparent px-2 py-1 text-[12px] outline-none focus:ring-1 focus:ring-accent"
+            />
+            <button type="submit" disabled={busy} className={`${button} text-accent`}>
+              Make it again
+            </button>
+            <button type="button" onClick={() => setRewording(null)} className={button}>
+              Cancel
+            </button>
+          </form>
+        )}
         <div className="mt-1 flex flex-wrap gap-1.5">
           {addition.status === "ready" && (
             <button type="button" disabled={busy} onClick={() => onChange("apply")} className={`${button} text-accent`}>
@@ -262,6 +295,12 @@ function AdditionRow({
               Try again
             </button>
           )}
+          {(addition.status === "ready" || addition.status === "failed" || addition.status === "declined") &&
+            rewording === null && (
+              <button type="button" disabled={busy} onClick={() => setRewording(addition.request ?? "")} className={button}>
+                Change where it goes
+              </button>
+            )}
           {(addition.status === "ready" || addition.status === "failed" || addition.status === "declined") && (
             <button type="button" disabled={busy} onClick={() => onChange("discard")} className={`${button} text-danger`}>
               Discard

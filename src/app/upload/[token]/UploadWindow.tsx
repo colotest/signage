@@ -15,6 +15,7 @@ import {
 } from "@/lib/actions/uploadLinks";
 import { brandFont } from "@/lib/fonts";
 import { replaceDeckFile, replaceMediaFile, type ReplaceActions } from "@/lib/media/replaceFile";
+import { MAX_REQUEST_LENGTH } from "@/lib/snowGlobe/limits";
 import { ACCEPT_ATTRIBUTE, rejectionReason } from "@/lib/uploads/limits";
 import { cn } from "@/lib/utils/cn";
 import { displayName } from "@/lib/utils/format";
@@ -41,7 +42,7 @@ export function UploadPage({
 }: {
   initialLang: Lang;
   token: string;
-  link: { folderName: string; ownerName: string | null; files: UploadedFile[] } | null;
+  link: { folderName: string; ownerName: string | null; files: UploadedFile[]; snowGlobe: boolean } | null;
 }) {
   const [lang, setLang] = useState(initialLang);
   const t = COPY[lang];
@@ -107,14 +108,20 @@ function UploadWindow({
   folderName,
   ownerName,
   files,
+  snowGlobe,
 }: {
   token: string;
   t: Copy;
   folderName: string;
   ownerName: string | null;
   files: UploadedFile[];
+  snowGlobe: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  // Where in the Snow Globe the pictures sent next should go, when this
+  // folder feeds one. Read as each upload finishes, so a ref.
+  const [placement, setPlacement] = useState("");
+  const placementRef = useRef("");
 
   // The same pipelines as the Library's own uploads and replaces, run on
   // actions bound to this link — they pick the folder from the token, so
@@ -122,7 +129,7 @@ function UploadWindow({
   const uploadActions = useMemo<UploadActions>(
     () => ({
       createUploadUrl: (input) => createLinkUploadUrl(token, input),
-      finalizeMediaUpload: (input) => finalizeLinkMediaUpload(token, input),
+      finalizeMediaUpload: (input) => finalizeLinkMediaUpload(token, input, placementRef.current),
       createDeckUploadUrls: (input) => createLinkDeckUploadUrls(token, input),
       finalizeDeckUpload: (input) => finalizeLinkDeckUpload(token, input),
     }),
@@ -221,6 +228,24 @@ function UploadWindow({
           {t.introLine2[2]}
         </p>
       </div>
+
+      {snowGlobe && (
+        <label className="mt-6 block rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-3 shadow-[var(--shadow-card)]">
+          <span className="block text-[14px] font-semibold">❄️ {t.snowGlobeLabel}</span>
+          <span className="mt-0.5 block text-[12px] text-muted">{t.snowGlobeHint}</span>
+          <input
+            type="text"
+            value={placement}
+            maxLength={MAX_REQUEST_LENGTH}
+            onChange={(e) => {
+              setPlacement(e.target.value);
+              placementRef.current = e.target.value;
+            }}
+            placeholder={t.snowGlobePlaceholder}
+            className="mt-2 w-full rounded-[var(--radius-sm)] border border-border bg-transparent px-3 py-2 text-[14px] outline-none focus:ring-1 focus:ring-accent"
+          />
+        </label>
+      )}
 
       <div
         onDragEnter={(e) => {

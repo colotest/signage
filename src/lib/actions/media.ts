@@ -462,6 +462,8 @@ export async function changeSnowGlobeAddition(
   id: string,
   additionId: string,
   change: "apply" | "undo" | "discard" | "retry",
+  // For a retry: new words for where it goes, or undefined to keep them.
+  request?: string | null,
 ): Promise<string | null> {
   return pageImageResult(async () => {
     const user = await requireEditable("media", id);
@@ -495,7 +497,7 @@ export async function changeSnowGlobeAddition(
     } else if (change === "discard") {
       await discardAddition(admin, additionId);
     } else {
-      await retryAddition(admin, additionId);
+      await retryAddition(admin, additionId, request);
     }
     if (wake) {
       const origin = await appOrigin();

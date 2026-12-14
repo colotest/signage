@@ -1,21 +1,17 @@
 import "server-only";
 import { createHash, timingSafeEqual } from "node:crypto";
-import Anthropic from "@anthropic-ai/sdk";
-import { jsonSchemaOutputFormat } from "@anthropic-ai/sdk/helpers/json-schema";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { MAX_REQUEST_LENGTH } from "./limits";
 import { mediaPublicUrl, type SnowGlobeAddition } from "@/types/domain";
 
 // Snow Globe additions (0058): someone uploads a picture of a thing into
-// the globe's inbox folder, and it's worked into the globe's picture.
-//
-// Two models share the work. Claude looks at the scene and the upload,
-// says whether the upload belongs on a public screen at all, and writes
-// the edit — what the thing is, where it goes, how big, in what style.
-// FLUX.2 (Black Forest Labs), given the scene, the upload and Claude's
-// words, paints it in. The result waits in Edit Snow Globe to be looked
-// over, unless the globe takes additions as they come; applying it
-// repoints the globe's library picture at the result, so the screens
-// change over as they would for a Replace.
+// the globe's inbox folder, says where in the scene it should go, and
+// FLUX.2 (Black Forest Labs) paints it in — given the scene, the upload
+// and an instruction built around their words (see instructionFor). The
+// result waits in Snow Globe Additions to be looked over, unless the globe
+// takes additions as they come; applying it repoints the globe's library
+// picture at the result, so the screens change over as they would for a
+// Replace.
 //
 // It all happens away from the upload that set it off: the upload queues
 // an addition and wakes /api/snow-globe/additions, which works through
@@ -25,7 +21,6 @@ import { mediaPublicUrl, type SnowGlobeAddition } from "@/types/domain";
 type Admin = ReturnType<typeof createAdminClient>;
 
 const BUCKET = "media";
-const CLAUDE_MODEL = "claude-opus-5-5";
 const FLUX_BASE = "https://api.bfl.ai";
 // FLUX.2 [pro] unless BFL_MODEL names another of the family that takes the
 // same request (flux-2-max, flux-2-flex).
@@ -54,6 +49,8 @@ export async function queueAdditions(
   admin: Admin,
   folderId: string | null,
   upload: { id: string; name: string; mediaType: string },
+  // Where it should go, in the uploader's words, if they said.
+  request?: string | null,
 ): Promise<boolean> {
   if (!folderId || upload.mediaType !== "image") return false;
   const { data: globes, error } = await admin
@@ -68,7 +65,14 @@ export async function queueAdditions(
   if (!globes.length) return false;
   const { error: insertError } = await admin
     .from("snow_globe_additions")
-    .insert(globes.map((globe) => ({ globe_id: globe.id, source_id: upload.id, source_name: upload.name })));
+    .insert(
+      globes.map((globe) => ({
+        globe_id: globe.id,
+        source_id: upload.id,
+        source_name: upload.name,
+        request: cleanRequest(request),
+      })),
+    );
   if (insertError) {
     console.error("Couldn't queue a Snow Globe addition:", insertError.message);
     return false;
@@ -176,16 +180,11 @@ async function work(admin: Admin, addition: SnowGlobeAddition) {
     : { data: null };
   if (!source || source.media_type !== "image") throw new Error("The uploaded picture was deleted before it could be added.");
 
-  const plan = await planAddition(publicUrl(picture.storage_path), publicUrl(source.storage_path), addition.source_name);
-  if (!plan.add) {
-    await settle(admin, addition.id, { status: "declined", note: plan.reason, prompt: null });
-    return;
-  }
-
+  const prompt = instructionFor(addition.request);
   const size = fluxSize(picture.width, picture.height);
-  const outcome = await paint(plan.prompt, publicUrl(picture.storage_path), publicUrl(source.storage_path), size);
+  const outcome = await paint(prompt, publicUrl(picture.storage_path), publicUrl(source.storage_path), size);
   if (outcome.kind === "moderated") {
-    await settle(admin, addition.id, { status: "declined", note: outcome.message, prompt: plan.prompt });
+    await settle(admin, addition.id, { status: "declined", note: outcome.message, prompt });
     return;
   }
 
@@ -202,8 +201,8 @@ async function work(admin: Admin, addition: SnowGlobeAddition) {
 
   await settle(admin, addition.id, {
     status: "ready",
-    note: plan.reason,
-    prompt: plan.prompt,
+    note: null,
+    prompt,
     base_path: picture.storage_path,
     base_mime: picture.mime_type,
     base_width: picture.width,
@@ -235,75 +234,27 @@ async function globeAndPicture(admin: Admin, globeId: string) {
   return { globe, picture: picture?.media_type === "image" ? picture : null };
 }
 
-// ── Claude: whether, and how ─────────────────────────────────────────────
+// ── The instruction ──────────────────────────────────────────────────────
 
-const PLAN_FORMAT = jsonSchemaOutputFormat({
-  type: "object",
-  properties: {
-    add: { type: "boolean" },
-    reason: { type: "string" },
-    prompt: { type: "string" },
-  },
-  required: ["add", "reason", "prompt"],
-  additionalProperties: false,
-} as const);
+export function cleanRequest(request: string | null | undefined) {
+  const text = request?.replace(/\s+/g, " ").trim().slice(0, MAX_REQUEST_LENGTH);
+  return text || null;
+}
 
-const PLAN_SYSTEM = `You help run a digital "snow globe" shown on public screens at a venue. A still picture fills each screen, and animated snowflakes fall over it. People upload photos of things, and each photo is worked into the picture by an image-editing model, FLUX.2. You decide whether a photo goes in, and you write the instruction FLUX.2 follows.
-
-You get two images: image 1 is the snow globe's current picture, image 2 is the photo someone uploaded.
-
-Decide first. Decline a photo that shouldn't be shown in a public place: sexual content or nudity, violence or gore, hateful or extremist symbols, drugs, insults or other offensive writing, a screenshot of private information, or anything meant to mock or shame a real person. Also decline a photo with nothing in it to add (blank, too blurred to make out). Anything else goes in: objects, animals, food, toys, drawings, buildings, people.
-
-Then write the instruction for FLUX.2, in English, as one paragraph:
-- Say what to add, described concretely enough to recognise without image 2 (colours, shape, distinctive features), and say it comes from image 2. If image 2 holds several things, add its main subject only, without the photo's own background.
-- Say where in image 1 it goes, at what size next to what's already there, and how it sits in the scene (on the ground, in a window, hanging from something). Choose a spot that looks natural and leaves the scene's main subject clear. Keep it within the middle 80% of the picture: the screens crop its edges.
-- Say it must be redrawn to match image 1's style exactly (its medium, line, palette and level of detail) and its lighting, with shadows and any snow on it to match.
-- Say everything else in image 1 stays exactly as it is: the same composition, framing and size, no new text, no border.
-
-In "reason", tell the venue's staff in one short sentence what the photo shows and where you're putting it, or why you declined it. Leave "prompt" empty when you decline.`;
-
-type Plan = { add: boolean; reason: string; prompt: string };
-
-async function planAddition(sceneUrl: string, photoUrl: string, photoName: string): Promise<Plan> {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    throw new Error("ANTHROPIC_API_KEY isn't set, so Claude can't look at the picture. Add it in Vercel and redeploy.");
-  }
-  const client = new Anthropic();
-  try {
-    const message = await client.beta.messages.parse({
-      model: CLAUDE_MODEL,
-      max_tokens: 16000,
-      // A refusal on Claude's side retries on another model rather than
-      // ending the addition there.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: "medium", format: PLAN_FORMAT },
-      system: PLAN_SYSTEM,
-      messages: [
-        {
-          role: "user",
-          content: [
-            { type: "text", text: "Image 1, the snow globe's current picture:" },
-            { type: "image", source: { type: "url", url: sceneUrl } },
-            { type: "text", text: `Image 2, the uploaded photo (its file name: ${JSON.stringify(photoName)}):` },
-            { type: "image", source: { type: "url", url: photoUrl } },
-          ],
-        },
-      ],
-    });
-    if (message.stop_reason === "refusal") {
-      return { add: false, reason: "Claude wouldn't work with this picture.", prompt: "" };
-    }
-    const plan = message.parsed_output;
-    if (!plan) throw new Error("Claude's answer couldn't be read.");
-    if (plan.add && !plan.prompt.trim()) throw new Error("Claude didn't say how to add the picture.");
-    return plan;
-  } catch (err) {
-    if (err instanceof Anthropic.AuthenticationError) throw new Error("Anthropic didn't accept ANTHROPIC_API_KEY.");
-    if (err instanceof Anthropic.RateLimitError) throw new Error("Claude is busy right now. Try again in a minute.");
-    if (err instanceof Anthropic.APIError) throw new Error(`Claude couldn't look at the picture (${err.status ?? "no answer"}).`);
-    throw err;
-  }
+// The uploader's words, put the way Black Forest Labs' own guide to FLUX.2
+// editing puts an edit: one plain instruction that names the images by
+// number, says what changes and, as positively, what stays the same, and
+// keeps to concrete things rather than moods. FLUX.2 [pro] then rewrites
+// it once more by those same rules before painting (its prompt upsampling,
+// on unless the request turns it off), which is also what carries a
+// request typed in German.
+export function instructionFor(request: string | null) {
+  const where = request ?? "in a natural, clearly visible spot in the scene";
+  return [
+    `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}.`,
+    "Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it.",
+    "Keep everything else in image 1 the same: composition, framing, every other object and all colours.",
+  ].join(" ");
 }
 
 // ── FLUX.2: the painting ─────────────────────────────────────────────────
@@ -483,10 +434,21 @@ export async function discardAddition(admin: Admin, id: string) {
   await settle(admin, id, { status: "discarded", result_path: null });
 }
 
-// Puts a failed or declined addition back in the queue.
-export async function retryAddition(admin: Admin, id: string) {
-  const { data: addition, error } = await admin.from("snow_globe_additions").select("status").eq("id", id).single();
+// Puts an addition back in the queue to be made again — with new words,
+// if they're given. Only while it isn't in the picture or on its way.
+export async function retryAddition(admin: Admin, id: string, request?: string | null) {
+  const { data: addition, error } = await admin.from("snow_globe_additions").select("status, result_path").eq("id", id).single();
   if (error) throw new Error(error.message);
-  if (!["failed", "declined", "discarded"].includes(addition.status)) throw new Error("That addition doesn't need trying again.");
-  await settle(admin, id, { status: "pending", note: null });
+  if (!["ready", "failed", "declined", "discarded"].includes(addition.status)) {
+    throw new Error(addition.status === "applied" ? "Take it back out first." : "It's already on its way.");
+  }
+  if (addition.result_path) await admin.storage.from(BUCKET).remove([addition.result_path]);
+  await settle(admin, id, {
+    status: "pending",
+    note: null,
+    result_path: null,
+    result_width: null,
+    result_height: null,
+    ...(request !== undefined ? { request: cleanRequest(request) } : {}),
+  });
 }

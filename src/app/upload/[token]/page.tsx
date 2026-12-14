@@ -28,13 +28,24 @@ export default async function UploadPage({ params }: { params: Promise<{ token: 
   const link = folder
     ? {
         folderName: folder.name,
-        ...(await Promise.all([ownerName(admin, folder.id), folderFiles(admin, folder.id)]).then(
-          ([owner, files]) => ({ ownerName: owner, files }),
+        ...(await Promise.all([ownerName(admin, folder.id), folderFiles(admin, folder.id), feedsSnowGlobe(admin, folder.id)]).then(
+          ([owner, files, snowGlobe]) => ({ ownerName: owner, files, snowGlobe }),
         )),
       }
     : null;
 
   return <UploadPageView initialLang={lang} token={token} link={link} />;
+}
+
+// Whether pictures sent here go into a Snow Globe (its inbox, see
+// lib/snowGlobe/additions) — the page then asks where in it each should go.
+async function feedsSnowGlobe(admin: Admin, folderId: string): Promise<boolean> {
+  const { count } = await admin
+    .from("media_items")
+    .select("id", { count: "exact", head: true })
+    .eq("storage_path", "page:snowglobe")
+    .eq("page_inbox_folder_id", folderId);
+  return (count ?? 0) > 0;
 }
 
 // Who the files are for: whoever created the folder, or — for folders from

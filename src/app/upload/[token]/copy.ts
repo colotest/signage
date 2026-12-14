@@ -59,6 +59,10 @@ export const COPY = {
     presentationsLabel: "Präsentationen",
     presentationsHint:
       " (PowerPoint, Keynote, Google Slides): bitte zuerst als PDF exportieren: ‚Datei‘ → ‚Exportieren‘ (oder ‚Herunterladen‘) → ‚PDF‘ — dann das PDF hochladen.",
+    snowGlobeLabel: "Wo soll Ihr Bild in der Schneekugel erscheinen?",
+    snowGlobeHint:
+      "Laden Sie ein Foto von etwas hoch — es wird in das Bild der Schneekugel hineingemalt. Beschreiben Sie, wo es hin soll.",
+    snowGlobePlaceholder: "z. B. auf dem Dach, neben der Tür, im Fenster links",
     inactiveTitle: "Dieser Upload-Link ist nicht aktiv.",
     inactiveBody:
       "Er wurde möglicherweise deaktiviert, oder der Ordner, auf den er verweist, wurde entfernt. Bitte fragen Sie bei der Person nach, die ihn Ihnen geschickt hat.",
@@ -108,6 +112,9 @@ export const COPY = {
     presentationsLabel: "Presentations",
     presentationsHint:
       " (PowerPoint, Keynote, Google Slides): export them as a PDF first: 'File' → 'Export' (or 'Download') → 'PDF' — then upload the PDF.",
+    snowGlobeLabel: "Where should your picture appear in the snow globe?",
+    snowGlobeHint: "Upload a photo of something and it'll be painted into the snow globe's picture. Say where it should go.",
+    snowGlobePlaceholder: "e.g. on the roof, next to the door, in the left-hand window",
     inactiveTitle: "This upload link isn't active.",
     inactiveBody:
       "It may have been turned off, or the folder it pointed to was removed. Ask whoever sent it for a new one.",

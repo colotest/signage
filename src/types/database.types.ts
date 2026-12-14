@@ -79,6 +79,7 @@ export type Database = {
           globe_id: string;
           source_id: string | null;
           source_name: string;
+          request: string | null;
           status: SnowGlobeAdditionStatus;
           note: string | null;
           prompt: string | null;
@@ -97,6 +98,7 @@ export type Database = {
           globe_id: string;
           source_id?: string | null;
           source_name: string;
+          request?: string | null;
           status?: SnowGlobeAdditionStatus;
           note?: string | null;
           prompt?: string | null;
@@ -115,6 +117,7 @@ export type Database = {
           globe_id?: string;
           source_id?: string | null;
           source_name?: string;
+          request?: string | null;
           status?: SnowGlobeAdditionStatus;
           note?: string | null;
           prompt?: string | null;
