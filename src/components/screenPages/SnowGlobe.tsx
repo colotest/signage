@@ -31,12 +31,12 @@ import { GingerbreadHouse } from "./GingerbreadHouse";
 export const SNOW_GLOBE_TUNING = {
   // How many flakes, per square of the screen's short side: a 16:9 screen
   // has 1.78 of those.
-  flakes: 70,
+  flakes: 140,
   // How big they are, against their own sizes.
-  size: 1,
+  size: 0.95,
   // Of the flakes, the share that are crystals, and the share that are
   // glittery flecks; the rest are soft snow.
-  crystals: 0.45,
+  crystals: 0.22,
   glitter: 0.3,
   // How fast they fall, against their own speeds.
   fall: 1,
