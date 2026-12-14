@@ -28,6 +28,7 @@ import { ReplaceDeckButton } from "./ReplaceDeckButton";
 import { KulturPosterButton } from "./KulturPosterButton";
 import { PosterTextDialog } from "./PosterTextDialog";
 import { WebsiteDialog } from "./WebsiteDialog";
+import { SnowGlobeDialog } from "./SnowGlobeDialog";
 import { POSTER_PART_LABELS, posterPartFileName } from "@/lib/posters";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -1397,6 +1398,9 @@ function FileRow({
   // The Website page's address is set from its "⋯" (see WebsiteDialog).
   const website = item.storage_path === "page:website";
   const [editingWebsite, setEditingWebsite] = useState(false);
+  // And the Snow Globe's picture (see SnowGlobeDialog).
+  const snowGlobe = item.storage_path === "page:snowglobe";
+  const [editingSnowGlobe, setEditingSnowGlobe] = useState(false);
   // Disabled during selection mode so picking files for a playlist and
   // reorganizing folders never compete for the same click-and-drag gesture.
   // Nor while its name is being edited: a drag across the field selects
@@ -1494,8 +1498,10 @@ function FileRow({
               below: it's about this file, not something done to it. */}
           {editable && !posterPart && <MenuItem onClick={() => setRenaming(true)}>Rename</MenuItem>}
           {editable && website && <MenuItem onClick={() => setEditingWebsite(true)}>Edit Website…</MenuItem>}
+          {editable && snowGlobe && <MenuItem onClick={() => setEditingSnowGlobe(true)}>Edit Snow Globe…</MenuItem>}
           <MenuInfo>{kindLabel(item)}</MenuInfo>
           {website && <MenuInfo>{item.page_url ? new URL(item.page_url).host : "No address set"}</MenuInfo>}
+          {snowGlobe && <MenuInfo>{item.page_image_path ? "Its own picture" : "Gingerbread house"}</MenuInfo>}
           {dimensions && <MenuInfo>{dimensions}</MenuInfo>}
           {item.media_type !== "page" && <MenuInfo>{formatBytes(item.size_bytes)}</MenuInfo>}
           {(item.folder_id || item.media_type !== "page") && <div className="my-1 border-t border-border" />}
@@ -1531,6 +1537,7 @@ function FileRow({
         </RowMenu>
       </div>
       {website && <WebsiteDialog item={item} open={editingWebsite} onClose={() => setEditingWebsite(false)} />}
+      {snowGlobe && <SnowGlobeDialog item={item} open={editingSnowGlobe} onClose={() => setEditingSnowGlobe(false)} />}
     </>
   );
 }

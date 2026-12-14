@@ -314,3 +314,54 @@ function frameSourceAllows(source: string, host: string): boolean {
   if (named.startsWith("*.")) return host.endsWith(named.slice(1));
   return named === host;
 }
+
+// The Snow Globe's picture (see 0056 and screenPages/SnowGlobe.tsx), from
+// its Edit Snow Globe: uploaded straight from the browser into the media
+// bucket, under pages/, then set on the row. Null goes back to the page's
+// own gingerbread house. The picture it had is removed once replaced.
+const PAGE_IMAGE_PATH = /^pages\/[0-9a-f-]{36}\.(webp|png|jpg)$/;
+
+async function snowGlobeRow(id: string) {
+  const { data: item, error } = await createAdminClient()
+    .from("media_items")
+    .select("name, storage_path, page_image_path")
+    .eq("id", id)
+    .single();
+  if (error) throw new Error(error.message);
+  if (item.storage_path !== "page:snowglobe") throw new Error("Only the Snow Globe has a picture of its own.");
+  return item;
+}
+
+export async function createPageImageUploadUrl(id: string, extension: string) {
+  await requireEditable("media", id);
+  await snowGlobeRow(id);
+  if (![".webp", ".png", ".jpg"].includes(extension)) throw new Error("That kind of picture can't be used.");
+  const storagePath = `pages/${randomUUID()}${extension}`;
+  const { data, error } = await createAdminClient().storage.from(BUCKET).createSignedUploadUrl(storagePath);
+  if (error) throw new Error(error.message);
+  return { storagePath, token: data.token };
+}
+
+export async function setPageImage(id: string, path: string | null) {
+  const user = await requireEditable("media", id);
+  const item = await snowGlobeRow(id);
+  // Only ever one of the slots above: anything else could name another
+  // file in the bucket, which replacing this picture would then delete.
+  if (path !== null && !PAGE_IMAGE_PATH.test(path)) throw new Error("That isn't an uploaded picture.");
+  if (path === item.page_image_path) return;
+
+  const admin = createAdminClient();
+  const { error } = await admin.from("media_items").update({ page_image_path: path }).eq("id", id);
+  if (error) throw new Error(error.message);
+  if (item.page_image_path) {
+    const { error: removeError } = await admin.storage.from(BUCKET).remove([item.page_image_path]);
+    if (removeError) console.error("Failed to remove the Snow Globe's old picture:", removeError.message);
+  }
+  recordActivity(user, {
+    action: "media.page_image",
+    target: `media:${id}`,
+    summary: path ? `Set a new picture in ${quote(item.name)}` : `Put the gingerbread house back in ${quote(item.name)}`,
+  });
+  revalidatePath("/library");
+  revalidatePath("/dashboard");
+}

@@ -6,6 +6,7 @@ import { ClockFace } from "./ClockFace";
 import { Glitter } from "./Glitter";
 import { LavaLamp } from "./LavaLamp";
 import { LavaLamp3D } from "./LavaLamp3D";
+import { SnowGlobe } from "./SnowGlobe";
 import { Website } from "./Website";
 
 // Pages are built-in, code-rendered slides (see 0013/0014 migrations). Each
@@ -14,7 +15,8 @@ import { Website } from "./Website";
 // one of the components below ("page:<key>") instead of a storage object.
 // `tuning` is a page's dials, turned live from a screen's dashboard tile
 // (see dials.ts); pages without any ignore it. `item` is the page's own
-// row, for a page set from the library (the Website's address); and
+// row, for a page set from the library (the Website's address, the Snow
+// Globe's picture); and
 // `preview` says it's a thumbnail rather than the screen — "live" on a
 // dashboard tile, "still" in a list — for a page that would rather not
 // run in full there.
@@ -31,6 +33,7 @@ const PAGES: Record<string, ComponentType<PageProps>> = {
   glitter: Glitter,
   lavalamp3d: LavaLamp3D,
   website: Website,
+  snowglobe: SnowGlobe,
 };
 
 const PREFIX = "page:";

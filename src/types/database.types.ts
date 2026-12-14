@@ -249,6 +249,9 @@ export type Database = {
           poster_part: "screen" | "newsletter" | null;
           // The address the Website page shows (0055); null on everything else.
           page_url: string | null;
+          // The Snow Globe's own picture, in the media bucket (0056); null
+          // for its gingerbread house, and on everything else.
+          page_image_path: string | null;
         };
         Insert: {
           id?: string;
@@ -271,6 +274,7 @@ export type Database = {
           poster_id?: string | null;
           poster_part?: "screen" | "newsletter" | null;
           page_url?: string | null;
+          page_image_path?: string | null;
         };
         Update: {
           id?: string;
@@ -293,6 +297,7 @@ export type Database = {
           poster_id?: string | null;
           poster_part?: "screen" | "newsletter" | null;
           page_url?: string | null;
+          page_image_path?: string | null;
         };
         Relationships: [
           {

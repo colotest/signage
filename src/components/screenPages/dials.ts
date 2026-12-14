@@ -1,12 +1,14 @@
 import { GLITTER_TUNING, countFlakes, type GlitterTuning } from "./Glitter";
 import { LAVA_TUNING, type LavaTuning } from "./LavaLamp";
 import { LAVA_3D_TUNING, type Lava3DTuning } from "./LavaLamp3D";
+import { SNOW_GLOBE_TUNING, type SnowGlobeTuning } from "./SnowGlobe";
 
 // The dials on the pages that take tuning, shared by the development tuners
-// (/screen/lava-tuner, /screen/glitter-tuner) and the live tuning panel on
-// a screen's dashboard tile, so there is one list of what can be turned and
-// how far. `note` is what the number does, so a panel explains itself a
-// month from now when none of this is fresh any more.
+// (/screen/lava-tuner, /screen/glitter-tuner, /screen/snowglobe-tuner) and
+// the live tuning panel on a screen's dashboard tile, so there is one list
+// of what can be turned and how far. `note` is what the number does, so a
+// panel explains itself a month from now when none of this is fresh any
+// more.
 export type Dial<T> = { key: keyof T & string; label: string; min: number; max: number; step: number; note: string };
 
 export const LAVA_DIALS: Dial<LavaTuning>[] = [
@@ -93,6 +95,30 @@ export const LAVA_3D_DIALS: Dial<Lava3DTuning>[] = [
   { key: "fps", label: "Frame cap", min: 10, max: 60, step: 1, note: "Frames a second at most." },
 ];
 
+export const SNOW_GLOBE_DIALS: Dial<SnowGlobeTuning>[] = [
+  { key: "flakes", label: "Flakes", min: 5, max: 300, step: 1, note: "How many flakes, per square of the screen's short side: a 16:9 screen has 1.78 of those." },
+  { key: "size", label: "Flake size", min: 0.3, max: 3, step: 0.05, note: "How big the flakes are, against their own sizes." },
+  { key: "crystals", label: "Crystals", min: 0, max: 1, step: 0.01, note: "The share of flakes that are six-armed crystals." },
+  { key: "glitter", label: "Glitter", min: 0, max: 1, step: 0.01, note: "The share that are flat flecks of glitter, which flash hardest. Whatever's left after crystals and glitter is soft snow." },
+  { key: "fall", label: "Fall speed", min: 0, max: 4, step: 0.05, note: "How fast the flakes fall, against their own speeds." },
+  { key: "sway", label: "Sway", min: 0, max: 4, step: 0.05, note: "How far they sway from side to side as they fall." },
+  { key: "swirl", label: "Current", min: 0, max: 5, step: 0.05, note: "The slow current always moving through the globe, between shakes." },
+  { key: "shakeEvery", label: "Shake every", min: 0, max: 600, step: 5, note: "Seconds between shakes, on average; 0 is never. It is always shaken as it comes on." },
+  { key: "shake", label: "Shake strength", min: 0, max: 3, step: 0.05, note: "How hard a shake whirls the snow round the picture." },
+  { key: "tumble", label: "Tumble", min: 0, max: 4, step: 0.05, note: "How fast the flakes turn as they fall — and so how short a flash is." },
+  { key: "sparkle", label: "Sparkle", min: 0.02, max: 0.4, step: 0.005, note: "How exactly a flake has to line up with the light to flash. Smaller is rarer, briefer, sharper." },
+  { key: "gain", label: "Flash", min: 0, max: 5, step: 0.05, note: "How bright a flash gets at its strongest." },
+  { key: "rays", label: "Flash cross", min: 0, max: 3, step: 0.05, note: "How strong the cross of light through the brightest flashes is." },
+  { key: "colour", label: "Gold and blue", min: 0, max: 1, step: 0.01, note: "The share of flashes that are gold or ice blue rather than white." },
+  { key: "lightSpeed", label: "Light speed", min: 0, max: 10, step: 0.1, note: "How fast the light, and the flashes' hotspot with it, wanders." },
+  { key: "picture", label: "Picture size", min: 0, max: 0.95, step: 0.01, note: "The picture's height, as a fraction of the screen's short side." },
+  { key: "glow", label: "Glow", min: 0, max: 2, step: 0.05, note: "The warm light round the picture." },
+  { key: "ground", label: "Snowbank", min: 0, max: 1, step: 0.05, note: "The snowbank the picture stands in; 0 takes it away." },
+  { key: "fps", label: "Frame cap", min: 10, max: 60, step: 1, note: "Frames a second at most." },
+  { key: "warmHue", label: "Gold hue", min: 0, max: 360, step: 1, note: "The warm colour of the coloured flashes." },
+  { key: "coolHue", label: "Blue hue", min: 0, max: 360, step: 1, note: "The cool colour of the coloured flashes." },
+];
+
 // The pages that can be tuned live, by the key their media item's
 // storage_path names ("page:<key>", see index.tsx).
 // `count`, where a page has one, says how much it's drawing on a screen of
@@ -104,7 +130,7 @@ type TunablePageInfo = {
   count?: (tuning: Record<string, number>, width: number, height: number) => string;
 };
 
-export const TUNABLE_PAGES: Record<"glitter" | "lavalamp" | "lavalamp3d", TunablePageInfo> = {
+export const TUNABLE_PAGES: Record<"glitter" | "lavalamp" | "lavalamp3d" | "snowglobe", TunablePageInfo> = {
   glitter: {
     name: "Glitter",
     defaults: GLITTER_TUNING,
@@ -113,7 +139,19 @@ export const TUNABLE_PAGES: Record<"glitter" | "lavalamp" | "lavalamp3d", Tunabl
   },
   lavalamp: { name: "Lava Lamp", defaults: LAVA_TUNING, dials: LAVA_DIALS as Dial<Record<string, number>>[] },
   lavalamp3d: { name: "Lava Lamp 3D", defaults: LAVA_3D_TUNING, dials: LAVA_3D_DIALS as Dial<Record<string, number>>[] },
+  snowglobe: {
+    name: "Snow Globe",
+    defaults: SNOW_GLOBE_TUNING,
+    dials: SNOW_GLOBE_DIALS as Dial<Record<string, number>>[],
+    count: (tuning, width, height) => snowGlobeCount({ ...SNOW_GLOBE_TUNING, ...tuning }, width, height),
+  },
 };
+
+export function snowGlobeCount(tuning: SnowGlobeTuning, width: number, height: number) {
+  const short = Math.min(width, height);
+  const flakes = short > 0 ? Math.round((tuning.flakes * width * height) / (short * short)) : 0;
+  return `≈ ${flakes.toLocaleString("en")} flakes`;
+}
 
 export function glitterCount(tuning: GlitterTuning, width: number, height: number) {
   const { fine, big } = countFlakes(tuning, width, height);
