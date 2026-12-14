@@ -6,7 +6,7 @@ import { mediaPublicUrl, type SnowGlobeAddition } from "@/types/domain";
 
 // Snow Globe additions (0058): someone uploads a picture of a thing into
 // the globe's inbox folder, says where in the scene it should go, and
-// FLUX.2 (Black Forest Labs) paints it in — given the scene, the upload
+// FLUX 3.1 (Black Forest Labs) paints it in — given the scene, the upload
 // and an instruction built around their words (see instructionFor). The
 // result waits in Snow Globe Additions to be looked over, unless the globe
 // takes additions as they come; applying it repoints the globe's library
@@ -22,15 +22,11 @@ type Admin = ReturnType<typeof createAdminClient>;
 
 const BUCKET = "media";
 const FLUX_BASE = "https://api.bfl.ai";
-// FLUX.2 [pro] unless BFL_MODEL names another of the family that takes the
-// same request (flux-2-max, flux-2-flex).
-const FLUX_MODEL = process.env.BFL_MODEL?.trim() || "flux-2-pro";
-// FLUX.2's sides: at most 2048, in steps of 16, and a picture of at most
-// about four megapixels.
-const FLUX_MAX_SIDE = 2048;
-const FLUX_MAX_PIXELS = 4_000_000;
+// FLUX 3.1 Image: generating and editing in one, with the pictures it's
+// given numbered in order — image 1 the scene, image 2 the upload.
+const FLUX_ENDPOINT = "/v1/flux-3.1-image";
 // One addition's own limits, inside the route's five minutes.
-const FLUX_WAIT_MS = 150_000;
+const FLUX_WAIT_MS = 200_000;
 const FLUX_POLL_MS = 1_500;
 // A working one older than this was cut off (its function ran out of time
 // or crashed), and goes back in the queue.
@@ -181,8 +177,7 @@ async function work(admin: Admin, addition: SnowGlobeAddition) {
   if (!source || source.media_type !== "image") throw new Error("The uploaded picture was deleted before it could be added.");
 
   const prompt = instructionFor(addition.request);
-  const size = fluxSize(picture.width, picture.height);
-  const outcome = await paint(prompt, publicUrl(picture.storage_path), publicUrl(source.storage_path), size);
+  const outcome = await paint(prompt, publicUrl(picture.storage_path), publicUrl(source.storage_path));
   if (outcome.kind === "moderated") {
     await settle(admin, addition.id, { status: "declined", note: outcome.message, prompt });
     return;
@@ -191,7 +186,9 @@ async function work(admin: Admin, addition: SnowGlobeAddition) {
   const image = await fetch(outcome.url);
   if (!image.ok) throw new Error(`Couldn't fetch the finished picture from Black Forest Labs (${image.status}).`);
   const bytes = new Uint8Array(await image.arrayBuffer());
-  const contentType = image.headers.get("content-type")?.split(";")[0] || "image/png";
+  const contentType = image.headers.get("content-type")?.split(";")[0] || "image/jpeg";
+  // The scene's own size, as asked for — read from the picture itself.
+  const size = imageSize(bytes) ?? { width: picture.width, height: picture.height };
   const extension = contentType === "image/jpeg" ? ".jpg" : contentType === "image/webp" ? ".webp" : ".png";
   const resultPath = `pages/snowglobe/${addition.id}${extension}`;
   const { error: uploadError } = await admin.storage
@@ -241,13 +238,10 @@ export function cleanRequest(request: string | null | undefined) {
   return text || null;
 }
 
-// The uploader's words, put the way Black Forest Labs' own guide to FLUX.2
-// editing puts an edit: one plain instruction that names the images by
-// number, says what changes and, as positively, what stays the same, and
-// keeps to concrete things rather than moods. FLUX.2 [pro] then rewrites
-// it once more by those same rules before painting (its prompt upsampling,
-// on unless the request turns it off), which is also what carries a
-// request typed in German.
+// The uploader's words, in the instruction FLUX is given — worded the way
+// Black Forest Labs' own guide to FLUX edits puts one: plain, naming the
+// images by number, saying what changes and, as positively, what stays the
+// same.
 export function instructionFor(request: string | null) {
   // The sentence ends after the uploader's words: a full stop of their own
   // would make two.
@@ -258,39 +252,54 @@ export function instructionFor(request: string | null) {
   return `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}. Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.`;
 }
 
-// ── FLUX.2: the painting ─────────────────────────────────────────────────
+// ── FLUX 3.1: the painting ───────────────────────────────────────────────
 
-// The size to ask for: the picture's own shape, within what FLUX.2 makes.
-// A picture of unknown size is taken to be a 16:9 screen's.
-function fluxSize(width: number | null, height: number | null) {
-  const w = width && width > 0 ? width : 1920;
-  const h = height && height > 0 ? height : 1080;
-  const scale = Math.min(1, FLUX_MAX_SIDE / Math.max(w, h), Math.sqrt(FLUX_MAX_PIXELS / (w * h)));
-  const step = (n: number) => Math.max(64, Math.floor((n * scale) / 16) * 16);
-  return { width: step(w), height: step(h) };
+// A picture's width and height from its own first bytes, for PNG and JPEG;
+// null for anything else.
+function imageSize(bytes: Uint8Array): { width: number; height: number } | null {
+  const at = (i: number) => (bytes[i] << 8) | bytes[i + 1];
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 && bytes.length >= 24) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    return { width: view.getUint32(16), height: view.getUint32(20) };
+  }
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < bytes.length) {
+      if (bytes[i] !== 0xff) return null;
+      const marker = bytes[i + 1];
+      if (marker === 0xff) {
+        i++;
+        continue;
+      }
+      // A start-of-frame segment holds the size.
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { width: at(i + 7), height: at(i + 5) };
+      }
+      i += 2 + at(i + 2);
+    }
+  }
+  return null;
 }
 
 type Painted = { kind: "done"; url: string } | { kind: "moderated"; message: string };
 
-async function paint(
-  prompt: string,
-  sceneUrl: string,
-  photoUrl: string,
-  size: { width: number; height: number },
-): Promise<Painted> {
+async function paint(prompt: string, sceneUrl: string, photoUrl: string): Promise<Painted> {
   const key = process.env.BFL_API_KEY;
   if (!key) throw new Error("BFL_API_KEY isn't set, so FLUX can't paint the picture. Add it in Vercel and redeploy.");
 
-  const submit = await fetch(`${FLUX_BASE}/v1/${FLUX_MODEL}`, {
+  const submit = await fetch(`${FLUX_BASE}${FLUX_ENDPOINT}`, {
     method: "POST",
     headers: { "x-key": key, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
       prompt,
-      input_image: sceneUrl,
-      input_image_2: photoUrl,
-      width: size.width,
-      height: size.height,
-      output_format: "png",
+      images: [sceneUrl, photoUrl],
+      // The scene's own shape and size: a 4K picture comes back 4K.
+      aspect_ratio: "match_first_image",
+      resolution: "match_first_image",
+      mode: "quality",
+      // JPEG: a 4K PNG would be tens of megabytes for every screen to load,
+      // and too big to go back in as the next addition's scene.
+      output_format: "jpeg",
       safety_tolerance: 2,
     }),
   });
