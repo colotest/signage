@@ -247,9 +247,9 @@ export function instructionFor(request: string | null) {
   // would make two.
   const where = request?.replace(/[\s.!?;,:]+$/, "");
   if (!where) {
-    return "Add the main subject of image 2 to image 1, without image 2's background. Placement: as is appropriate in the context of image 1. Redraw image 2 to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.";
+    return "Add the main subject of image 2 to image 1, without image 2's background. Placement: as is appropriate in the context of image 1. Make sure the subject is scaled appropriately in relation to the centre building in image 1. Redraw image 2 to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.";
   }
-  return `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}. Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.`;
+  return `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}. Make sure the subject is scaled appropriately in relation to the centre building in image 1. Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.`;
 }
 
 // ── FLUX 3.1: the painting ───────────────────────────────────────────────
