@@ -5,12 +5,16 @@ import { isMotionFrozen } from "@/lib/animation/motionFreeze";
 import { mediaPublicUrl, type MediaItem } from "@/types/domain";
 import { GingerbreadHouse } from "./GingerbreadHouse";
 
-// The inside of a snow globe, the size of the screen: a picture standing
-// in a snowbank in the middle — a gingerbread house of its own, or one
-// uploaded for it from the library (Edit Snow Globe…, kept on the row as
-// page_image_path) — and big flakes of snow drifting down around it, some
-// behind it and some in front. Every minute or two the globe is shaken: the
-// snow whirls up round the picture, and settles again.
+// The inside of a snow globe, the size of the screen: a picture filling
+// it — one uploaded for it from the library (Edit Snow Globe…, kept on the
+// row as page_image_path), or until then a gingerbread house of its own on
+// a night sky — and big flakes of snow drifting down over it. Every minute
+// or two the globe is shaken: the snow whirls up, and settles again.
+//
+// The scene is all in the picture — ground, sky, whatever stands in the
+// middle — so changing it is a matter of uploading another. The page only
+// adds the snow, and shows an upload as it is: cropped to the screen's
+// shape rather than squeezed, and nothing laid over it but the flakes.
 //
 // Glitter's sister page, and the flakes catch the light the way its do: a
 // flake is a flat thing tumbling, and it flashes for the moment its tilt
@@ -56,18 +60,14 @@ export const SNOW_GLOBE_TUNING = {
   colour: 0.45,
   // How fast the light wanders, and the flashes' hotspot with it.
   lightSpeed: 1,
-  // The picture's height, as a fraction of the screen's short side.
-  picture: 0.67,
-  // The warm light round the picture, and the snowbank it stands in.
-  glow: 1,
-  ground: 1,
   // Frames a second, at most.
   fps: 30,
   // The flashes' gold and ice blue.
   warmHue: 42,
   coolHue: 200,
-  // The night inside the globe: its colour at the middle, darkening to
-  // the edges.
+  // The night inside the globe, behind the gingerbread house (and behind
+  // any see-through part of an uploaded picture): its colour at the
+  // middle, darkening to the edges.
   skyHue: 217,
   skySaturation: 52,
   skyLightness: 27,
@@ -75,10 +75,6 @@ export const SNOW_GLOBE_TUNING = {
   // white, 1 the faint cool tint of real snow, more is coloured snow.
   snowHue: 214,
   snowTint: 1,
-  // The light on the top of the snowbank, under the picture.
-  highlightHue: 218,
-  highlightSaturation: 60,
-  highlightLightness: 96,
 };
 
 export type SnowGlobeTuning = typeof SNOW_GLOBE_TUNING;
@@ -91,8 +87,9 @@ const MAX_SHORT_PX = 1080;
 // variety and the size dial.
 const SIZE_FAR = 0.01;
 const SIZE_NEAR = 0.062;
-// Flakes at least this near are in front of the picture; the rest behind.
-const IN_FRONT = 0.62;
+// The gingerbread house's height, as a fraction of the screen's short
+// side.
+const HOUSE = 0.67;
 // How far past the screen's edge a flake goes before it comes round the
 // other side, in short sides: enough that it's gone before it jumps.
 const MARGIN = 0.12;
@@ -121,23 +118,6 @@ function sky(t: SnowGlobeTuning) {
   return `radial-gradient(ellipse 120% 95% at 50% 32%, ${at(1, 1)} 0%, ${at(1.08, 0.63)} 42%, ${at(1.13, 0.3)} 100%)`;
 }
 
-// The snowbank: lit from above at the middle (the highlight dials), and
-// falling into the sky's own colour, in shadow, towards the bottom.
-function snowbank(t: SnowGlobeTuning, shadowFrom: number) {
-  const h = t.highlightHue;
-  const hs = clamp(t.highlightSaturation, 0, 100);
-  const hl = clamp(t.highlightLightness, 0, 100);
-  // The shadowed snow takes the sky's hue, as much as the sky has one.
-  const tint = clamp(t.skySaturation / 52, 0, 1.5);
-  const shade = (saturation: number, lightness: number) => `hsl(${t.skyHue}, ${clamp(saturation * tint, 0, 100)}%, ${lightness}%)`;
-  return {
-    background:
-      `radial-gradient(ellipse 30% 22% at 50% 0%, hsl(${h}, ${hs}%, ${hl}%) 0%, hsl(${h}, ${hs * 0.85}%, ${clamp(hl - 6, 0, 100)}%) 40%, hsla(${h}, ${hs * 0.85}%, ${clamp(hl - 6, 0, 100)}%, 0) 100%), ` +
-      `linear-gradient(to bottom, ${shade(38, 80)} 0%, ${shade(30, 60)} ${shadowFrom}%, ${shade(34, 35)} 50%)`,
-    glow: `hsla(${h}, ${hs}%, ${clamp(hl - 4, 0, 100)}%, 0.35)`,
-  };
-}
-
 function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
 }
@@ -155,8 +135,7 @@ export function SnowGlobe({
 } = {}) {
   const t = { ...SNOW_GLOBE_TUNING, ...tuning };
   const rootRef = useRef<HTMLDivElement>(null);
-  const backRef = useRef<HTMLCanvasElement>(null);
-  const frontRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
 
   // Read by the loop rather than restarting it on every change, so a dial
@@ -186,86 +165,35 @@ export function SnowGlobe({
     short > 0 ? Math.min(typeof window === "undefined" ? 1 : window.devicePixelRatio || 1, MAX_SHORT_PX / short) : 1;
 
   useEffect(() => {
-    const back = backRef.current;
-    const front = frontRef.current;
-    if (!back || !front || width === 0 || height === 0) return;
-    const contexts = [back, front].map((canvas) => {
-      canvas.width = Math.max(Math.round(width * pixelScale), 1);
-      canvas.height = Math.max(Math.round(height * pixelScale), 1);
-      return canvas.getContext("2d");
-    });
-    if (!contexts[0] || !contexts[1]) return;
-    return runGlobe(back, contexts[0], contexts[1], width / short, height / short, short * pixelScale, tuningRef, statsRef);
+    const canvas = canvasRef.current;
+    if (!canvas || width === 0 || height === 0) return;
+    canvas.width = Math.max(Math.round(width * pixelScale), 1);
+    canvas.height = Math.max(Math.round(height * pixelScale), 1);
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    return runGlobe(canvas, context, width / short, height / short, short * pixelScale, tuningRef, statsRef);
   }, [width, height, short, pixelScale]);
 
-  // Where the picture stands: on a line low in the screen, but never so low
-  // on a tall screen that it sinks to the bottom.
-  const groundY = Math.min(height * 0.86, height / 2 + short * 0.4);
-  const pictureHeight = Math.max(t.picture, 0) * short;
-  const groundTop = groundY - short * 0.04;
-  // The snowbank: the top of an ellipse far wider than the screen, so its
-  // edge curves away at the sides, as the floor of a globe does.
-  const groundHalf = height - groundTop + short * 0.25;
   const imagePath = item?.page_image_path ?? null;
-  const bank = snowbank(t, ((short * 0.18) / groundHalf) * 50);
 
   return (
     <div ref={rootRef} className="relative h-full w-full overflow-hidden" style={{ background: sky(t) }}>
       {short > 0 && (
         <>
-          {/* The light of the picture, warm, on the night around it. */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              opacity: Math.min(Math.max(t.glow, 0), 2) / 2,
-              background: `radial-gradient(circle ${short * 0.62}px at ${width / 2}px ${groundY - pictureHeight * 0.45}px, rgba(255, 178, 96, 0.5) 0%, rgba(255, 150, 80, 0.16) 45%, rgba(255, 140, 70, 0) 100%)`,
-            }}
-          />
-          <canvas ref={backRef} className="pointer-events-none absolute left-0 top-0 block h-full w-full" />
-          <div
-            className="pointer-events-none absolute"
-            style={{
-              opacity: Math.min(Math.max(t.ground, 0), 1),
-              left: -width * 0.4,
-              width: width * 1.8,
-              top: groundTop,
-              height: groundHalf * 2,
-              borderRadius: "50%",
-              background: bank.background,
-              boxShadow: `0 ${-short * 0.004}px ${short * 0.02}px ${bank.glow}`,
-            }}
-          />
-          <div
-            className="pointer-events-none absolute flex items-end justify-center"
-            style={{ left: 0, width, top: groundY + short * 0.025 - pictureHeight, height: pictureHeight }}
-          >
-            <Picture key={imagePath ?? ""} path={imagePath} height={pictureHeight} maxWidth={width * 0.92} />
-          </div>
-          <canvas ref={frontRef} className="pointer-events-none absolute left-0 top-0 block h-full w-full" />
-          {/* The glass: the edges darkening as it curves away, and a soft
-              reflection up in one corner. */}
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "radial-gradient(ellipse 44% 30% at 20% 14%, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 100%), radial-gradient(ellipse 78% 80% at 50% 48%, rgba(2, 4, 12, 0) 62%, rgba(2, 4, 12, 0.5) 100%)",
-            }}
-          />
+          <Picture key={imagePath ?? ""} path={imagePath} width={width} height={height} short={short} />
+          <canvas ref={canvasRef} className="pointer-events-none absolute left-0 top-0 block h-full w-full" />
         </>
       )}
     </div>
   );
 }
 
-// The picture in the middle: the one uploaded for it, or else the house.
-// An upload comes in over the snow once it has loaded, rather than
+// The picture: the one uploaded for it, filling the screen, or else the
+// gingerbread house. An upload comes in once it has loaded, rather than
 // building up in stripes; one that can't be loaded leaves the house there.
-function Picture({ path, height, maxWidth }: { path: string | null; height: number; maxWidth: number }) {
+function Picture({ path, width, height, short }: { path: string | null; width: number; height: number; short: number }) {
   const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
-  const shadow = `drop-shadow(0 ${height * 0.02}px ${height * 0.04}px rgba(0, 0, 0, 0.45))`;
-  if (!path || state === "failed") {
-    return <GingerbreadHouse className="block shrink-0" style={{ width: height, height }} />;
-  }
+  if (!path || state === "failed") return <HouseScene width={width} height={height} short={short} />;
   return (
     // eslint-disable-next-line @next/next/no-img-element -- a storage object, shown as it is
     <img
@@ -274,9 +202,39 @@ function Picture({ path, height, maxWidth }: { path: string | null; height: numb
       draggable={false}
       onLoad={() => setState("loaded")}
       onError={() => setState("failed")}
-      className="block h-full w-auto object-contain transition-opacity duration-700"
-      style={{ maxWidth, opacity: state === "loaded" ? 1 : 0, filter: shadow }}
+      className="pointer-events-none absolute inset-0 block h-full w-full object-cover transition-opacity duration-700"
+      style={{ opacity: state === "loaded" ? 1 : 0 }}
     />
+  );
+}
+
+// The page's own scene, until a picture is uploaded: the gingerbread house
+// in the middle of the night, warm light round it, and the globe's glass —
+// its edges darkening as it curves away, and a soft reflection up in one
+// corner.
+function HouseScene({ width, height, short }: { width: number; height: number; short: number }) {
+  const houseHeight = HOUSE * short;
+  const houseTop = height * 0.54 - houseHeight / 2;
+  return (
+    <>
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background: `radial-gradient(circle ${short * 0.62}px at ${width / 2}px ${houseTop + houseHeight * 0.55}px, rgba(255, 178, 96, 0.25) 0%, rgba(255, 150, 80, 0.08) 45%, rgba(255, 140, 70, 0) 100%)`,
+        }}
+      />
+      <GingerbreadHouse
+        className="pointer-events-none absolute block"
+        style={{ left: (width - houseHeight) / 2, top: houseTop, width: houseHeight, height: houseHeight }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            "radial-gradient(ellipse 44% 30% at 20% 14%, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 100%), radial-gradient(ellipse 78% 80% at 50% 48%, rgba(2, 4, 12, 0) 62%, rgba(2, 4, 12, 0.5) 100%)",
+        }}
+      />
+    </>
   );
 }
 
@@ -383,13 +341,11 @@ function current(x: number, y: number, time: number): [number, number] {
   return [u, v];
 }
 
-// The loop: moves every flake, draws the far ones on the canvas behind the
-// picture and the near ones on the one in front, and reports the rate it
-// manages once a second. Stopped by what it returns.
+// The loop: moves every flake, draws them over the picture, far to near,
+// and reports the rate it manages once a second. Stopped by what it returns.
 function runGlobe(
   surface: Element,
-  back: CanvasRenderingContext2D,
-  front: CanvasRenderingContext2D,
+  ctx: CanvasRenderingContext2D,
   // The screen, in short sides, and a short side in canvas pixels.
   across: number,
   down: number,
@@ -505,20 +461,17 @@ function runGlobe(
   }
 
   function draw(all: Flake[], tune: SnowGlobeTuning, shaking: number) {
-    for (const ctx of [back, front]) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     // The light, and so the hotspot, wanders slowly, like Glitter's.
     const hx = HOTSPOT_WANDER * Math.sin(light * 0.031 + 0.4);
     const hy = HOTSPOT_WANDER * 0.7 * Math.sin(light * 0.021 + 2.1);
     const sharpness = 1 / Math.max(tune.sparkle * tune.sparkle, 1e-6);
     const sizeDial = Math.max(tune.size, 0);
-    const glints: { ctx: CanvasRenderingContext2D; x: number; y: number; size: number; strength: number; tint: number; rays: boolean }[] = [];
+    const glints: { x: number; y: number; size: number; strength: number; tint: number; rays: boolean }[] = [];
 
     for (const flake of all) {
       const kind = kindOf(flake, tune);
-      const ctx = flake.z >= IN_FRONT ? front : back;
       const size =
         (SIZE_FAR + (SIZE_NEAR - SIZE_FAR) * flake.z ** 1.6) * flake.scale * sizeDial * shortPx;
       if (size < 0.5) continue;
@@ -564,14 +517,13 @@ function runGlobe(
         Math.exp(-off) * flake.peak * tune.gain * depthLight * (kind === "snow" ? 0.25 : kind === "crystal" ? 0.7 : 1) * (1 + shaking * 0.3);
       if (strength < 0.02) continue;
       const tint = flake.tintPick < tune.colour ? 1 + (flake.variant % 2) : 0;
-      glints.push({ ctx, x, y, size, strength, tint, rays: kind !== "snow" && flake.z > 0.3 });
+      glints.push({ x, y, size, strength, tint, rays: kind !== "snow" && flake.z > 0.3 });
     }
 
     // The flashes, over every flake, added on as light is.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "lighter";
     for (const glint of glints) {
-      const { ctx } = glint;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalCompositeOperation = "lighter";
       const glow = glint.size * (1.3 + 1.4 * Math.min(glint.strength, 1.5));
       ctx.globalAlpha = Math.min(glint.strength, 1);
       ctx.drawImage(sprites.glow[glint.tint], glint.x - glow / 2, glint.y - glow / 2, glow, glow);
@@ -581,10 +533,8 @@ function runGlobe(
         ctx.drawImage(sprites.star, glint.x - span / 2, glint.y - span / 2, span, span);
       }
     }
-    for (const ctx of [back, front]) {
-      ctx.globalCompositeOperation = "source-over";
-      ctx.globalAlpha = 1;
-    }
+    ctx.globalCompositeOperation = "source-over";
+    ctx.globalAlpha = 1;
   }
 
   frame = requestAnimationFrame(tick);

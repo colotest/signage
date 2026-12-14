@@ -111,20 +111,14 @@ export const SNOW_GLOBE_DIALS: Dial<SnowGlobeTuning>[] = [
   { key: "rays", label: "Flash cross", min: 0, max: 3, step: 0.05, note: "How strong the cross of light through the brightest flashes is." },
   { key: "colour", label: "Gold and blue", min: 0, max: 1, step: 0.01, note: "The share of flashes that are gold or ice blue rather than white." },
   { key: "lightSpeed", label: "Light speed", min: 0, max: 10, step: 0.1, note: "How fast the light, and the flashes' hotspot with it, wanders." },
-  { key: "picture", label: "Picture size", min: 0, max: 0.95, step: 0.01, note: "The picture's height, as a fraction of the screen's short side." },
-  { key: "glow", label: "Glow", min: 0, max: 2, step: 0.05, note: "The warm light round the picture." },
-  { key: "ground", label: "Snowbank", min: 0, max: 1, step: 0.05, note: "The snowbank the picture stands in; 0 takes it away." },
   { key: "fps", label: "Frame cap", min: 10, max: 60, step: 1, note: "Frames a second at most." },
   { key: "warmHue", label: "Gold hue", min: 0, max: 360, step: 1, note: "The warm colour of the coloured flashes." },
   { key: "coolHue", label: "Blue hue", min: 0, max: 360, step: 1, note: "The cool colour of the coloured flashes." },
-  { key: "skyHue", label: "Background hue", min: 0, max: 360, step: 1, note: "The colour of the night inside the globe." },
+  { key: "skyHue", label: "Background hue", min: 0, max: 360, step: 1, note: "The colour of the night behind the gingerbread house, and behind any see-through part of an uploaded picture." },
   { key: "skySaturation", label: "Background saturation", min: 0, max: 100, step: 1, note: "How far from grey the background is." },
   { key: "skyLightness", label: "Background lightness", min: 0, max: 70, step: 0.5, note: "How light the background is at the middle; it darkens towards the edges." },
   { key: "snowHue", label: "Snow hue", min: 0, max: 360, step: 1, note: "The colour the snow is tinted." },
   { key: "snowTint", label: "Snow tint", min: 0, max: 4, step: 0.05, note: "How strongly the snow takes its hue: 0 is pure white, 1 the faint tint of real snow, more is coloured snow." },
-  { key: "highlightHue", label: "Snowbank light hue", min: 0, max: 360, step: 1, note: "The colour of the light on top of the snowbank, under the picture." },
-  { key: "highlightSaturation", label: "Snowbank light saturation", min: 0, max: 100, step: 1, note: "How far from white that light is." },
-  { key: "highlightLightness", label: "Snowbank light lightness", min: 30, max: 100, step: 0.5, note: "How bright that light is. Lower lets a strong colour show." },
 ];
 
 // The pages that can be tuned live, by the key their media item's

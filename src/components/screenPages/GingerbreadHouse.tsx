@@ -1,11 +1,9 @@
 import { useId, type CSSProperties } from "react";
 
 // The Snow Globe's own picture, until one is uploaded for it (Edit Snow
-// Globe, in the library): a little gingerbread house standing in the snow,
+// Globe, in the library): a little gingerbread house on a patch of snow,
 // its windows lit. Drawn rather than shipped as a file so it is sharp at
-// any size and costs no request. Square, and its base is the bottom of the
-// box, as an uploaded cut-out's should be, so it stands in the snowbank
-// the same way.
+// any size and costs no request. Square.
 
 const ICING = "#fffdf8";
 const GUMDROPS = ["#d7263d", "#2e9e5b", "#f2b631", "#d7263d", "#2e9e5b"];

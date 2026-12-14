@@ -12,17 +12,17 @@ import { mediaPublicUrl, type MediaItem } from "@/types/domain";
 
 const FORM_ID = "snow-globe-edit-form";
 
-// A picture's longest side once uploaded. It stands at most a little under
-// a 4K screen's short side, so this leaves nothing to see missing.
-const PICTURE_LONG_SIDE = 2048;
+// A picture's longest side once uploaded: a 4K screen's, since it fills
+// the screen.
+const PICTURE_LONG_SIDE = 3840;
 
 // The picture as it's to be: as it is, a new one chosen, or the house.
 type Picture = { kind: "keep" } | { kind: "new"; file: File; preview: string } | { kind: "house" };
 
 // The Snow Globe page's Edit Snow Globe, from its "⋯" in the library: the
-// picture standing in the middle of the globe (see screenPages/SnowGlobe),
-// in place of its own gingerbread house. Saving tells the screens straight
-// away.
+// picture filling the globe, the snow falling over it (see
+// screenPages/SnowGlobe), in place of its own gingerbread house. Saving
+// tells the screens straight away.
 export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open: boolean; onClose: () => void }) {
   const router = useRouter();
   const [picture, setPicture] = useState<Picture>({ kind: "keep" });
@@ -104,18 +104,19 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
         className="flex flex-col gap-4 px-1"
       >
         <div className="flex flex-col gap-1.5">
-          <span className="text-[12px] text-muted">Picture, in the middle of the globe</span>
+          <span className="text-[12px] text-muted">Picture, behind the snow</span>
           <div className="flex items-center gap-3">
-            {/* On the globe's own night, so a cut-out shows as it will. */}
+            {/* A 16:9 screen, cropped as one shows it, on the globe's own
+                night as the house is. */}
             <div
-              className="flex h-[96px] w-[128px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-border p-2"
+              className="flex h-[90px] w-[160px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-border"
               style={{ background: "radial-gradient(ellipse at 50% 35%, #223d68 0%, #0c1830 100%)" }}
             >
               {shown ? (
                 // eslint-disable-next-line @next/next/no-img-element -- a local preview or the stored one, shown as it is
-                <img src={shown} alt="" className="h-full w-full object-contain" />
+                <img src={shown} alt="" className="h-full w-full object-cover" />
               ) : (
-                <GingerbreadHouse className="h-full w-full" />
+                <GingerbreadHouse className="h-[80%] w-[80%]" />
               )}
             </div>
             <div className="flex flex-col items-start gap-1">
@@ -153,7 +154,7 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
         {error && <p className="text-[13px] text-danger">{error}</p>}
         <p className="text-[12px] text-muted">
           {status ??
-            "Stands in the snow, its bottom edge on the snowbank. A cut-out with a see-through background (a PNG) looks best."}
+            "Fills the whole screen, cropped to its shape, with the snow falling over it. 3840 × 2160 fits a landscape 4K screen exactly."}
         </p>
       </form>
     </Popup>
@@ -161,7 +162,7 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
 }
 
 // The chosen picture, no longer than it needs to be and kept see-through
-// where it was, into the media bucket. WebP where the browser can write it
+// where it was (the night shows through), into the media bucket. WebP where the browser can write it
 // (Safari can't), PNG where not. Returns where it went.
 async function uploadPicture(id: string, file: File): Promise<string> {
   const url = URL.createObjectURL(file);
