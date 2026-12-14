@@ -20,10 +20,9 @@ import { GingerbreadHouse } from "./GingerbreadHouse";
 // by one in plain script and draw as sprites on a 2D canvas, which every
 // stick can do. So there is no shader, and nothing to fall back to.
 //
-// The flakes are of four kinds: six-armed crystals, flat glittery flecks
-// (the ones that flash hardest, and throw a cross of light), soft clumps
-// of snow, which hardly shine at all, and — nearest of all, past where the
-// eye is focused — the odd big soft disc, out of focus.
+// The flakes are of three kinds: six-armed crystals, flat glittery flecks
+// (the ones that flash hardest, and throw a cross of light), and soft
+// clumps of snow, which hardly shine at all.
 
 export const SNOW_GLOBE_TUNING = {
   // How many flakes, per square of the screen's short side: a 16:9 screen
@@ -67,6 +66,19 @@ export const SNOW_GLOBE_TUNING = {
   // The flashes' gold and ice blue.
   warmHue: 42,
   coolHue: 200,
+  // The night inside the globe: its colour at the middle, darkening to
+  // the edges.
+  skyHue: 217,
+  skySaturation: 52,
+  skyLightness: 27,
+  // The snow's colour: its hue, and how strongly it takes it — 0 is pure
+  // white, 1 the faint cool tint of real snow, more is coloured snow.
+  snowHue: 214,
+  snowTint: 1,
+  // The light on the top of the snowbank, under the picture.
+  highlightHue: 218,
+  highlightSaturation: 60,
+  highlightLightness: 96,
 };
 
 export type SnowGlobeTuning = typeof SNOW_GLOBE_TUNING;
@@ -76,12 +88,9 @@ export type SnowGlobeStats = { fps: number; flakes: number };
 // for Glitter: a 4K screen gets the 1080p snow stretched up.
 const MAX_SHORT_PX = 1080;
 // Sizes, in short sides: a far flake, and a near one, before its own
-// variety and the size dial. The out-of-focus ones are bigger again.
+// variety and the size dial.
 const SIZE_FAR = 0.01;
 const SIZE_NEAR = 0.062;
-const BOKEH_SIZE = 1.9;
-// The nearest share of flakes, past the focus: soft discs.
-const BOKEH_SHARE = 0.05;
 // Flakes at least this near are in front of the picture; the rest behind.
 const IN_FRONT = 0.62;
 // How far past the screen's edge a flake goes before it comes round the
@@ -104,8 +113,34 @@ const SHAKE_FADE = 7;
 const HOTSPOT_WANDER = 0.45;
 const SWEEP = 0.35;
 
-// The night inside the globe.
-const SKY = "radial-gradient(ellipse 120% 95% at 50% 32%, #223d68 0%, #132644 42%, #08101f 100%)";
+// The night inside the globe, from its colour at the middle (the sky
+// dials), darker and a little deeper towards the edges.
+function sky(t: SnowGlobeTuning) {
+  const at = (saturation: number, lightness: number) =>
+    `hsl(${t.skyHue}, ${clamp(t.skySaturation * saturation, 0, 100)}%, ${clamp(t.skyLightness * lightness, 0, 100)}%)`;
+  return `radial-gradient(ellipse 120% 95% at 50% 32%, ${at(1, 1)} 0%, ${at(1.08, 0.63)} 42%, ${at(1.13, 0.3)} 100%)`;
+}
+
+// The snowbank: lit from above at the middle (the highlight dials), and
+// falling into the sky's own colour, in shadow, towards the bottom.
+function snowbank(t: SnowGlobeTuning, shadowFrom: number) {
+  const h = t.highlightHue;
+  const hs = clamp(t.highlightSaturation, 0, 100);
+  const hl = clamp(t.highlightLightness, 0, 100);
+  // The shadowed snow takes the sky's hue, as much as the sky has one.
+  const tint = clamp(t.skySaturation / 52, 0, 1.5);
+  const shade = (saturation: number, lightness: number) => `hsl(${t.skyHue}, ${clamp(saturation * tint, 0, 100)}%, ${lightness}%)`;
+  return {
+    background:
+      `radial-gradient(ellipse 30% 22% at 50% 0%, hsl(${h}, ${hs}%, ${hl}%) 0%, hsl(${h}, ${hs * 0.85}%, ${clamp(hl - 6, 0, 100)}%) 40%, hsla(${h}, ${hs * 0.85}%, ${clamp(hl - 6, 0, 100)}%, 0) 100%), ` +
+      `linear-gradient(to bottom, ${shade(38, 80)} 0%, ${shade(30, 60)} ${shadowFrom}%, ${shade(34, 35)} 50%)`,
+    glow: `hsla(${h}, ${hs}%, ${clamp(hl - 4, 0, 100)}%, 0.35)`,
+  };
+}
+
+function clamp(value: number, min: number, max: number) {
+  return Math.min(Math.max(value, min), max);
+}
 
 export function SnowGlobe({
   item,
@@ -172,9 +207,10 @@ export function SnowGlobe({
   // edge curves away at the sides, as the floor of a globe does.
   const groundHalf = height - groundTop + short * 0.25;
   const imagePath = item?.page_image_path ?? null;
+  const bank = snowbank(t, ((short * 0.18) / groundHalf) * 50);
 
   return (
-    <div ref={rootRef} className="relative h-full w-full overflow-hidden" style={{ background: SKY }}>
+    <div ref={rootRef} className="relative h-full w-full overflow-hidden" style={{ background: sky(t) }}>
       {short > 0 && (
         <>
           {/* The light of the picture, warm, on the night around it. */}
@@ -195,8 +231,8 @@ export function SnowGlobe({
               top: groundTop,
               height: groundHalf * 2,
               borderRadius: "50%",
-              background: `radial-gradient(ellipse 30% 22% at 50% 0%, #f4f7fc 0%, #dbe5f2 40%, rgba(219, 229, 242, 0) 100%), linear-gradient(to bottom, #b8c8df 0%, #7d93b6 ${(short * 0.18 / groundHalf) * 50}%, #3b5079 50%)`,
-              boxShadow: `0 ${-short * 0.004}px ${short * 0.02}px rgba(220, 232, 250, 0.35)`,
+              background: bank.background,
+              boxShadow: `0 ${-short * 0.004}px ${short * 0.02}px ${bank.glow}`,
             }}
           />
           <div
@@ -247,7 +283,7 @@ function Picture({ path, height, maxWidth }: { path: string | null; height: numb
 // ---------------------------------------------------------------------------
 // The snow.
 
-type Kind = "crystal" | "fleck" | "snow" | "bokeh";
+type Kind = "crystal" | "fleck" | "snow";
 
 type Flake = {
   // Where, in short sides from the screen's top left, and how fast it's
@@ -288,7 +324,6 @@ type Flake = {
 };
 
 function kindOf(flake: Flake, tune: SnowGlobeTuning): Kind {
-  if (flake.z > 1 - BOKEH_SHARE) return "bokeh";
   const crystals = Math.max(tune.crystals, 0);
   const glitter = Math.max(tune.glitter, 0);
   if (flake.pick < crystals) return "crystal";
@@ -485,7 +520,7 @@ function runGlobe(
       const kind = kindOf(flake, tune);
       const ctx = flake.z >= IN_FRONT ? front : back;
       const size =
-        (SIZE_FAR + (SIZE_NEAR - SIZE_FAR) * flake.z ** 1.6) * flake.scale * sizeDial * (kind === "bokeh" ? BOKEH_SIZE : 1) * shortPx;
+        (SIZE_FAR + (SIZE_NEAR - SIZE_FAR) * flake.z ** 1.6) * flake.scale * sizeDial * shortPx;
       if (size < 0.5) continue;
       const x = flake.x * shortPx;
       const y = flake.y * shortPx;
@@ -513,10 +548,9 @@ function runGlobe(
       const set = sprites[kind];
       ctx.setTransform(a, b, c, d, x, y);
       ctx.globalAlpha =
-        kind === "bokeh" ? 0.32 : kind === "snow" ? 0.85 * depthLight : depthLight * (0.6 + 0.4 * Math.abs(facing));
+        kind === "snow" ? 0.85 * depthLight : depthLight * (0.6 + 0.4 * Math.abs(facing));
       ctx.drawImage(set[flake.variant % set.length], -SPRITE / 2, -SPRITE / 2);
 
-      if (kind === "bokeh") continue;
       // The flash: how near the flake's tilt is to the one that would
       // reflect the light at this point on the screen.
       const tilt = Math.sin(flake.tumble) * (kind === "snow" ? 0.6 : 1);
@@ -576,20 +610,31 @@ const SPRITE = 112;
 type Sprites = Record<Kind, HTMLCanvasElement[]> & { glow: HTMLCanvasElement[]; star: HTMLCanvasElement; key: string };
 
 function spriteKey(tune: SnowGlobeTuning) {
-  return `${tune.warmHue} ${tune.coolHue}`;
+  return [tune.warmHue, tune.coolHue, tune.snowHue, tune.snowTint].join(" ");
+}
+
+// The snow's colour at a saturation and lightness of its own, as the
+// snow dials take it: tinted not at all at 0, as given at 1, and past that
+// deeper — more saturated, and darker, so the colour can show at all in
+// something nearly white.
+function snowColour(tune: SnowGlobeTuning, saturation: number, lightness: number, alpha = 1) {
+  const tint = Math.max(tune.snowTint, 0);
+  const deeper = Math.max(tint - 1, 0);
+  const s = clamp(saturation * tint, 0, 100);
+  const l = clamp(lightness - deeper * (lightness - 50) * 0.2, 0, 100);
+  return `hsla(${tune.snowHue}, ${s}%, ${l}%, ${alpha})`;
 }
 
 function createSprites(tune: SnowGlobeTuning): Sprites {
   return {
     key: spriteKey(tune),
-    crystal: Array.from({ length: 6 }, (_, i) => paintCrystal(i)),
-    fleck: Array.from({ length: 4 }, () => paintFleck()),
-    snow: Array.from({ length: 3 }, () => paintClump()),
-    bokeh: [paintBokeh()],
+    crystal: Array.from({ length: 6 }, (_, i) => paintCrystal(i, tune)),
+    fleck: Array.from({ length: 4 }, () => paintFleck(tune)),
+    snow: Array.from({ length: 3 }, () => paintClump(tune)),
     glow: [
-      paintGlow("hsl(210, 60%, 94%)"),
-      paintGlow(`hsl(${tune.warmHue}, 95%, 62%)`),
-      paintGlow(`hsl(${tune.coolHue}, 90%, 68%)`),
+      paintGlow(snowColour(tune, 60, 94)),
+      paintGlow(`hsla(${tune.warmHue}, 95%, 62%, 1)`),
+      paintGlow(`hsla(${tune.coolHue}, 90%, 68%, 1)`),
     ],
     star: paintStar(),
   };
@@ -603,7 +648,7 @@ function sprite(side = SPRITE) {
 
 // A snow crystal: six arms, each with a few pairs of branches off it at
 // sixty degrees, made from a seed so no two variants match.
-function paintCrystal(seed: number) {
+function paintCrystal(seed: number, tune: SnowGlobeTuning) {
   const [canvas, ctx] = sprite();
   const random = seeded(seed * 7919 + 13);
   const centre = SPRITE / 2;
@@ -615,11 +660,10 @@ function paintCrystal(seed: number) {
   }));
   const tip = random() < 0.5;
   ctx.translate(centre, centre);
-  ctx.strokeStyle = "rgba(246, 250, 255, 1)";
-  ctx.fillStyle = "rgba(246, 250, 255, 1)";
+  ctx.strokeStyle = ctx.fillStyle = snowColour(tune, 100, 98);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.shadowColor = "rgba(190, 220, 255, 0.9)";
+  ctx.shadowColor = snowColour(tune, 100, 87, 0.9);
   ctx.shadowBlur = SPRITE * 0.04;
   for (let i = 0; i < 6; i++) {
     ctx.save();
@@ -656,13 +700,13 @@ function paintCrystal(seed: number) {
 }
 
 // A flat fleck of glitter: an uneven six-sided plate, silver, lit across.
-function paintFleck() {
+function paintFleck(tune: SnowGlobeTuning) {
   const [canvas, ctx] = sprite();
   const centre = SPRITE / 2;
   const gradient = ctx.createLinearGradient(SPRITE * 0.2, SPRITE * 0.2, SPRITE * 0.8, SPRITE * 0.8);
-  gradient.addColorStop(0, "rgba(255, 255, 255, 1)");
-  gradient.addColorStop(0.5, "rgba(214, 224, 240, 1)");
-  gradient.addColorStop(1, "rgba(170, 186, 214, 1)");
+  gradient.addColorStop(0, snowColour(tune, 100, 100));
+  gradient.addColorStop(0.5, snowColour(tune, 47, 89));
+  gradient.addColorStop(1, snowColour(tune, 37, 75));
   ctx.fillStyle = gradient;
   ctx.beginPath();
   for (let i = 0; i < 6; i++) {
@@ -676,7 +720,7 @@ function paintFleck() {
 }
 
 // A soft clump of snow: a few overlapping soft spots.
-function paintClump() {
+function paintClump(tune: SnowGlobeTuning) {
   const [canvas, ctx] = sprite();
   const centre = SPRITE / 2;
   for (let i = 0; i < 4; i++) {
@@ -684,27 +728,12 @@ function paintClump() {
     const y = centre + (Math.random() - 0.5) * SPRITE * 0.16;
     const radius = SPRITE * (0.14 + Math.random() * 0.1);
     const gradient = ctx.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, "rgba(255, 255, 255, 0.8)");
-    gradient.addColorStop(0.5, "rgba(244, 248, 255, 0.5)");
-    gradient.addColorStop(1, "rgba(236, 243, 255, 0)");
+    gradient.addColorStop(0, snowColour(tune, 100, 100, 0.8));
+    gradient.addColorStop(0.5, snowColour(tune, 100, 98, 0.5));
+    gradient.addColorStop(1, snowColour(tune, 100, 96, 0));
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, SPRITE, SPRITE);
   }
-  return canvas;
-}
-
-// A flake out of focus: a soft-edged disc, a little brighter at its rim,
-// as a lens draws one.
-function paintBokeh() {
-  const [canvas, ctx] = sprite();
-  const centre = SPRITE / 2;
-  const gradient = ctx.createRadialGradient(centre, centre, 0, centre, centre, SPRITE / 2);
-  gradient.addColorStop(0, "rgba(235, 243, 255, 0.4)");
-  gradient.addColorStop(0.62, "rgba(235, 243, 255, 0.5)");
-  gradient.addColorStop(0.78, "rgba(235, 243, 255, 0.55)");
-  gradient.addColorStop(1, "rgba(235, 243, 255, 0)");
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, SPRITE, SPRITE);
   return canvas;
 }
 
@@ -737,8 +766,9 @@ function paintStar() {
   return canvas;
 }
 
-function withAlpha(hsl: string, alpha: number) {
-  return hsl.replace(/^hsl\((.*)\)$/, `hsla($1, ${alpha})`);
+// An hsla() colour with its alpha swapped.
+function withAlpha(colour: string, alpha: number) {
+  return colour.replace(/, [\d.]+\)$/, `, ${alpha})`);
 }
 
 // Random numbers from a seed, so a crystal's shape is the same each time.

@@ -117,6 +117,14 @@ export const SNOW_GLOBE_DIALS: Dial<SnowGlobeTuning>[] = [
   { key: "fps", label: "Frame cap", min: 10, max: 60, step: 1, note: "Frames a second at most." },
   { key: "warmHue", label: "Gold hue", min: 0, max: 360, step: 1, note: "The warm colour of the coloured flashes." },
   { key: "coolHue", label: "Blue hue", min: 0, max: 360, step: 1, note: "The cool colour of the coloured flashes." },
+  { key: "skyHue", label: "Background hue", min: 0, max: 360, step: 1, note: "The colour of the night inside the globe." },
+  { key: "skySaturation", label: "Background saturation", min: 0, max: 100, step: 1, note: "How far from grey the background is." },
+  { key: "skyLightness", label: "Background lightness", min: 0, max: 70, step: 0.5, note: "How light the background is at the middle; it darkens towards the edges." },
+  { key: "snowHue", label: "Snow hue", min: 0, max: 360, step: 1, note: "The colour the snow is tinted." },
+  { key: "snowTint", label: "Snow tint", min: 0, max: 4, step: 0.05, note: "How strongly the snow takes its hue: 0 is pure white, 1 the faint tint of real snow, more is coloured snow." },
+  { key: "highlightHue", label: "Snowbank light hue", min: 0, max: 360, step: 1, note: "The colour of the light on top of the snowbank, under the picture." },
+  { key: "highlightSaturation", label: "Snowbank light saturation", min: 0, max: 100, step: 1, note: "How far from white that light is." },
+  { key: "highlightLightness", label: "Snowbank light lightness", min: 30, max: 100, step: 0.5, note: "How bright that light is. Lower lets a strong colour show." },
 ];
 
 // The pages that can be tuned live, by the key their media item's
