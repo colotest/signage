@@ -7,6 +7,8 @@
 // "page" is a built-in, code-rendered slide — see src/components/screenPages.
 export type MediaType = "image" | "video" | "pdf" | "page";
 export type FitMode = "contain" | "cover";
+// Where a Snow Globe addition has got to (0058).
+export type SnowGlobeAdditionStatus = "pending" | "working" | "ready" | "applied" | "declined" | "failed" | "discarded";
 // Degrees the screen is physically mounted rotated counterclockwise from
 // upright landscape — the only four quarter-turns a TV can actually sit at.
 export type ScreenRotation = 0 | 90 | 180 | 270;
@@ -71,6 +73,63 @@ export type Database = {
         Relationships: [];
       };
       // Kultur Poster text set by hand, by Wix event (0050).
+      snow_globe_additions: {
+        Row: {
+          id: string;
+          globe_id: string;
+          source_id: string | null;
+          source_name: string;
+          status: SnowGlobeAdditionStatus;
+          note: string | null;
+          prompt: string | null;
+          base_path: string | null;
+          base_mime: string | null;
+          base_width: number | null;
+          base_height: number | null;
+          result_path: string | null;
+          result_width: number | null;
+          result_height: number | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          globe_id: string;
+          source_id?: string | null;
+          source_name: string;
+          status?: SnowGlobeAdditionStatus;
+          note?: string | null;
+          prompt?: string | null;
+          base_path?: string | null;
+          base_mime?: string | null;
+          base_width?: number | null;
+          base_height?: number | null;
+          result_path?: string | null;
+          result_width?: number | null;
+          result_height?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          globe_id?: string;
+          source_id?: string | null;
+          source_name?: string;
+          status?: SnowGlobeAdditionStatus;
+          note?: string | null;
+          prompt?: string | null;
+          base_path?: string | null;
+          base_mime?: string | null;
+          base_width?: number | null;
+          base_height?: number | null;
+          result_path?: string | null;
+          result_width?: number | null;
+          result_height?: number | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       posters: {
         Row: {
           id: string;
@@ -255,6 +314,10 @@ export type Database = {
           // The library picture the Snow Globe shows (0057), linked so a
           // Replace of it reaches the screens; it outranks page_image_path.
           page_media_id: string | null;
+          // The Snow Globe's inbox folder and whether it takes additions
+          // without asking (0058).
+          page_inbox_folder_id: string | null;
+          page_auto_apply: boolean;
         };
         Insert: {
           id?: string;
@@ -279,6 +342,8 @@ export type Database = {
           page_url?: string | null;
           page_image_path?: string | null;
           page_media_id?: string | null;
+          page_inbox_folder_id?: string | null;
+          page_auto_apply?: boolean;
         };
         Update: {
           id?: string;
@@ -303,6 +368,8 @@ export type Database = {
           page_url?: string | null;
           page_image_path?: string | null;
           page_media_id?: string | null;
+          page_inbox_folder_id?: string | null;
+          page_auto_apply?: boolean;
         };
         Relationships: [
           {

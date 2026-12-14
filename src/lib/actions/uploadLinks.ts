@@ -2,8 +2,11 @@
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { quote, recordActivity } from "@/lib/activity";
 import { requireEditable } from "@/lib/auth/owned";
+import { appOrigin } from "@/lib/origin";
+import { kickAdditions, queueAdditions } from "@/lib/snowGlobe/additions";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { insertDeck, type DeckPageInput } from "@/lib/uploads/insertDeck";
 import { folderForUploadLink } from "@/lib/uploads/links";
@@ -158,6 +161,10 @@ export async function finalizeLinkMediaUpload(
     upload_link_folder_id: folder.id,
   });
   if (error) throw new Error(error.message);
+  if (await queueAdditions(admin, folder.id, { id: mediaItemId, name, mediaType: mediaTypeFromMime(mimeType) })) {
+    const origin = await appOrigin();
+    after(() => kickAdditions(origin));
+  }
   revalidatePath("/library");
 }
 

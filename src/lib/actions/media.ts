@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { unstable_rethrow } from "next/navigation";
 import { folderName, quote, recordActivity } from "@/lib/activity";
 import { requirePage } from "@/lib/auth/session";
@@ -9,6 +10,14 @@ import { requireEditable } from "@/lib/auth/owned";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { appOrigin } from "@/lib/origin";
 import { repointMediaItem } from "@/lib/uploads/replace";
+import {
+  applyAddition,
+  discardAddition,
+  kickAdditions,
+  queueAdditions,
+  retryAddition,
+  undoAddition,
+} from "@/lib/snowGlobe/additions";
 import type { MediaType } from "@/types/domain";
 
 const BUCKET = "media";
@@ -90,7 +99,16 @@ export async function finalizeMediaUpload({
   });
   if (error) throw new Error(error.message);
   recordActivity(user, { action: "media.upload", summary: `Uploaded ${quote(name)}` });
+  await sendToSnowGlobes(admin, folderId, { id: mediaItemId, name, mediaType });
   revalidatePath("/library");
+}
+
+// An image landing in a Snow Globe's inbox becomes an addition to it (see
+// lib/snowGlobe/additions), worked on once this upload has been answered.
+async function sendToSnowGlobes(admin: ReturnType<typeof createAdminClient>, folderId: string | null, upload: { id: string; name: string; mediaType: string }) {
+  if (!(await queueAdditions(admin, folderId, upload))) return;
+  const origin = await appOrigin();
+  after(() => kickAdditions(origin));
 }
 
 // Mints a signed upload URL for a *replacement* file — always a fresh
@@ -410,4 +428,79 @@ async function swapPageImage(id: string, item: { page_image_path: string | null 
   }
   revalidatePath("/library");
   revalidatePath("/dashboard");
+}
+
+// ── Snow Globe additions (see lib/snowGlobe/additions) ───────────────────
+// Like the picture actions, these resolve to an error message to show.
+
+// Which folder's pictures go into the globe, and whether they go in without
+// being looked over first.
+export async function setSnowGlobeInbox(
+  id: string,
+  settings: { folderId: string | null; autoApply: boolean },
+): Promise<string | null> {
+  return pageImageResult(async () => {
+    const user = await requireEditable("media", id);
+    const item = await snowGlobeRow(id);
+    const { error } = await createAdminClient()
+      .from("media_items")
+      .update({ page_inbox_folder_id: settings.folderId, page_auto_apply: settings.autoApply })
+      .eq("id", id);
+    if (error) throw new Error(error.message);
+    recordActivity(user, {
+      action: "media.page_inbox",
+      target: `media:${id}`,
+      summary: settings.folderId
+        ? `Set ${quote(item.name)} to take pictures from ${await folderName(createAdminClient(), settings.folderId)}${settings.autoApply ? " without asking" : ""}`
+        : `Stopped ${quote(item.name)} taking pictures from a folder`,
+    });
+    revalidatePath("/library");
+  });
+}
+
+export async function changeSnowGlobeAddition(
+  id: string,
+  additionId: string,
+  change: "apply" | "undo" | "discard" | "retry",
+): Promise<string | null> {
+  return pageImageResult(async () => {
+    const user = await requireEditable("media", id);
+    const item = await snowGlobeRow(id);
+    const admin = createAdminClient();
+    const { data: addition, error } = await admin
+      .from("snow_globe_additions")
+      .select("globe_id, source_name")
+      .eq("id", additionId)
+      .single();
+    if (error) throw new Error(error.message);
+    if (addition.globe_id !== id) throw new Error("That addition belongs to another Snow Globe.");
+
+    let wake = change === "retry";
+    if (change === "apply") {
+      wake = (await applyAddition(admin, additionId)) === "redoing";
+      if (!wake) {
+        recordActivity(user, {
+          action: "media.page_addition",
+          target: `media:${id}`,
+          summary: `Added ${quote(addition.source_name)} to ${quote(item.name)}`,
+        });
+      }
+    } else if (change === "undo") {
+      await undoAddition(admin, additionId);
+      recordActivity(user, {
+        action: "media.page_addition",
+        target: `media:${id}`,
+        summary: `Took ${quote(addition.source_name)} back out of ${quote(item.name)}`,
+      });
+    } else if (change === "discard") {
+      await discardAddition(admin, additionId);
+    } else {
+      await retryAddition(admin, additionId);
+    }
+    if (wake) {
+      const origin = await appOrigin();
+      after(() => kickAdditions(origin));
+    }
+    revalidatePath("/library");
+  });
 }

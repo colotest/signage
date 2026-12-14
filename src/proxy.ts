@@ -17,7 +17,9 @@ import { SESSION_COOKIE_NAME, verifySession } from "@/lib/auth/session";
 // plans its map draws.
 // And /tv.apk, the Fire TV app, fetched by a stick's Downloader with no
 // session (see android/), and /email/*, what emails load from the site
-// (the brand font) — a mail app has no session either.
+// (the brand font) — a mail app has no session either. And
+// /api/snow-globe/*, the Snow Globe's worker, which the app wakes itself
+// with a key of its own (see lib/snowGlobe/additions).
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -53,6 +55,6 @@ export const config = {
     // The Home Screen files are fetched by iOS itself, which doesn't carry
     // the session cookie — gated, they came back as a redirect to /login,
     // so the web app got no icon at all and no manifest to install from.
-    "/((?!screen|signup|upload/|forgot|reset/|confirm-email/|_next/static|_next/image|favicon.ico|apple-icon.png|icon-192.png|icon-512.png|manifest.webmanifest|sw.js|tv.apk|email/|venues/).*)",
+    "/((?!screen|signup|upload/|forgot|reset/|confirm-email/|_next/static|_next/image|favicon.ico|apple-icon.png|icon-192.png|icon-512.png|manifest.webmanifest|sw.js|tv.apk|email/|venues/|api/snow-globe/).*)",
   ],
 };

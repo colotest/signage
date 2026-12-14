@@ -28,6 +28,7 @@ import { ReplaceDeckButton } from "./ReplaceDeckButton";
 import { KulturPosterButton } from "./KulturPosterButton";
 import { PosterTextDialog } from "./PosterTextDialog";
 import { WebsiteDialog } from "./WebsiteDialog";
+import { SnowGlobeAdditionsDialog } from "./SnowGlobeAdditionsDialog";
 import { SnowGlobeDialog } from "./SnowGlobeDialog";
 import { POSTER_PART_LABELS, posterPartFileName } from "@/lib/posters";
 
@@ -1424,6 +1425,7 @@ function FileRow({
   // SnowGlobeDialog).
   const snowGlobe = item.storage_path === "page:snowglobe";
   const [editingSnowGlobe, setEditingSnowGlobe] = useState(false);
+  const [snowGlobeAdditions, setSnowGlobeAdditions] = useState(false);
   // Disabled during selection mode so picking files for a playlist and
   // reorganizing folders never compete for the same click-and-drag gesture.
   // Nor while its name is being edited: a drag across the field selects
@@ -1522,6 +1524,7 @@ function FileRow({
           {editable && !posterPart && <MenuItem onClick={() => setRenaming(true)}>Rename</MenuItem>}
           {editable && website && <MenuItem onClick={() => setEditingWebsite(true)}>Edit Website…</MenuItem>}
           {editable && snowGlobe && <MenuItem onClick={() => setEditingSnowGlobe(true)}>Edit Snow Globe…</MenuItem>}
+          {editable && snowGlobe && <MenuItem onClick={() => setSnowGlobeAdditions(true)}>Snow Globe Additions…</MenuItem>}
           <MenuInfo>{kindLabel(item)}</MenuInfo>
           {website && <MenuInfo>{item.page_url ? new URL(item.page_url).host : "No address set"}</MenuInfo>}
           {snowGlobe && <MenuInfo>{item.page_media_id || item.page_image_path ? "A picture from the library" : "Gingerbread house"}</MenuInfo>}
@@ -1561,6 +1564,9 @@ function FileRow({
       </div>
       {website && <WebsiteDialog item={item} open={editingWebsite} onClose={() => setEditingWebsite(false)} />}
       {snowGlobe && <SnowGlobeDialog item={item} open={editingSnowGlobe} onClose={() => setEditingSnowGlobe(false)} />}
+      {snowGlobe && (
+        <SnowGlobeAdditionsDialog item={item} open={snowGlobeAdditions} onClose={() => setSnowGlobeAdditions(false)} />
+      )}
     </>
   );
 }

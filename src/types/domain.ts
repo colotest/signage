@@ -7,6 +7,7 @@ import type {
   ScreenSlideDirection,
   ScreenTransition,
   ScreenTransitionSpeed,
+  SnowGlobeAdditionStatus,
 } from "./database.types";
 
 export type {
@@ -17,6 +18,7 @@ export type {
   ScreenSlideDirection,
   ScreenTransition,
   ScreenTransitionSpeed,
+  SnowGlobeAdditionStatus,
 };
 
 // A user as the app hands them around — never with their password hash
@@ -28,6 +30,8 @@ export type ActivityEntry = Database["public"]["Tables"]["activity_log"]["Row"];
 export type Screen = Database["public"]["Tables"]["screens"]["Row"];
 export type Folder = Database["public"]["Tables"]["folders"]["Row"];
 export type MediaItem = Database["public"]["Tables"]["media_items"]["Row"];
+// A picture someone sent the Snow Globe, on its way into its scene (0058).
+export type SnowGlobeAddition = Database["public"]["Tables"]["snow_globe_additions"]["Row"];
 export type PlaylistItem = Database["public"]["Tables"]["playlist_items"]["Row"];
 
 // A PDF uploaded to the library, split into one media item per page (see
