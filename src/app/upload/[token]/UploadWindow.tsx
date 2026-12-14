@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMediaUpload, type UploadActions } from "@/app/(dashboard)/library/_components/useMediaUpload";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -118,9 +118,8 @@ function UploadWindow({
   snowGlobe: boolean;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
-  // Where in the Snow Globe the pictures sent next should go, when this
-  // folder feeds one. Read as each upload finishes, so a ref.
-  const [placement, setPlacement] = useState("");
+  // Where in the Snow Globe the picture being sent should go, when this
+  // folder feeds one (see SnowGlobeCard). Read as the upload finishes.
   const placementRef = useRef("");
 
   // The same pipelines as the Library's own uploads and replaces, run on
@@ -216,36 +215,64 @@ function UploadWindow({
     }
   }
 
+  const intro = (
+    <div className="text-center text-[15px] leading-relaxed text-muted">
+      <p>{t.introLine1}</p>
+      <p>
+        {t.introLine2[0]}
+        <span className="font-semibold text-foreground">{ownerName ?? t.ownerFallback}</span>
+        {t.introLine2[1]}
+        <span className="font-semibold text-foreground">{folderName}</span>
+        {t.introLine2[2]}
+      </p>
+    </div>
+  );
+  const messageList = messages.length > 0 && (
+    <div className="mt-3 space-y-1 text-center text-[13px]">
+      {messages.map((message, i) => (
+        <p key={i} className={message.tone === "success" ? "text-success" : "text-danger"}>
+          {message.text}
+        </p>
+      ))}
+    </div>
+  );
+
+  // A Snow Globe's folder: one picture at a time, sent with where it goes
+  // once both are given — nothing else of the folder to see or do.
+  if (snowGlobe) {
+    return (
+      <div className="mt-8 w-full">
+        {intro}
+        <SnowGlobeCard
+          t={t}
+          sending={uploading > 0}
+          onPick={() => setMessages([])}
+          onSend={async (file, words) => {
+            const reason = rejectionReason(file);
+            if (reason || !file.type.startsWith("image/")) {
+              setMessages([
+                { tone: "error", text: reason ? t.rejection(file.name, reason) : t.snowGlobeNotImage(file.name) },
+              ]);
+              return false;
+            }
+            setMessages([]);
+            placementRef.current = words;
+            failedUploads.current = [];
+            const sent = (await uploadFiles([file])) > 0;
+            setMessages([
+              sent ? { tone: "success", text: t.snowGlobeSent } : { tone: "error", text: t.uploadFailed(file.name) },
+            ]);
+            return sent;
+          }}
+        />
+        {messageList}
+      </div>
+    );
+  }
+
   return (
     <div className="mt-8 w-full">
-      <div className="text-center text-[15px] leading-relaxed text-muted">
-        <p>{t.introLine1}</p>
-        <p>
-          {t.introLine2[0]}
-          <span className="font-semibold text-foreground">{ownerName ?? t.ownerFallback}</span>
-          {t.introLine2[1]}
-          <span className="font-semibold text-foreground">{folderName}</span>
-          {t.introLine2[2]}
-        </p>
-      </div>
-
-      {snowGlobe && (
-        <label className="mt-6 block rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-3 shadow-[var(--shadow-card)]">
-          <span className="block text-[14px] font-semibold">❄️ {t.snowGlobeLabel}</span>
-          <span className="mt-0.5 block text-[12px] text-muted">{t.snowGlobeHint}</span>
-          <input
-            type="text"
-            value={placement}
-            maxLength={MAX_REQUEST_LENGTH}
-            onChange={(e) => {
-              setPlacement(e.target.value);
-              placementRef.current = e.target.value;
-            }}
-            placeholder={t.snowGlobePlaceholder}
-            className="mt-2 w-full rounded-[var(--radius-sm)] border border-border bg-transparent px-3 py-2 text-[14px] outline-none focus:ring-1 focus:ring-accent"
-          />
-        </label>
-      )}
+      {intro}
 
       <div
         onDragEnter={(e) => {
@@ -342,15 +369,7 @@ function UploadWindow({
         )}
       </div>
 
-      {messages.length > 0 && (
-        <div className="mt-3 space-y-1 text-center text-[13px]">
-          {messages.map((message, i) => (
-            <p key={i} className={message.tone === "success" ? "text-success" : "text-danger"}>
-              {message.text}
-            </p>
-          ))}
-        </div>
-      )}
+      {messageList}
 
       <InfoBlock title={t.screensTitle}>
         <ul className="space-y-1 text-muted">
@@ -382,6 +401,119 @@ function UploadWindow({
         </p>
       </InfoBlock>
     </div>
+  );
+}
+
+// The picture, where it goes, and Send: nothing goes up until both are
+// given and Send is pressed.
+function SnowGlobeCard({
+  t,
+  sending,
+  onPick,
+  onSend,
+}: {
+  t: Copy;
+  sending: boolean;
+  onPick: () => void;
+  onSend: (file: File, words: string) => Promise<boolean>;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [words, setWords] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const preview = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  function pick(picked: File | undefined) {
+    if (!picked || sending) return;
+    setFile(picked);
+    onPick();
+  }
+
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!file || sending) return;
+        if (await onSend(file, words.trim())) {
+          setFile(null);
+          setWords("");
+        }
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        pick(e.dataTransfer.files[0]);
+      }}
+      className={cn(
+        "mt-6 rounded-[var(--radius-lg)] border border-border bg-surface px-4 py-4 shadow-[var(--shadow-card)] transition-shadow",
+        dragging && "ring-2 ring-accent",
+      )}
+    >
+      <p className="text-[15px] font-semibold">❄️ {t.snowGlobeTitle}</p>
+      <p className="mt-0.5 text-[12px] text-muted">{t.snowGlobeHint}</p>
+
+      {/* 1. The picture */}
+      <div className="mt-4 flex items-center gap-3">
+        <div className="flex h-[84px] w-[84px] shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] border border-border bg-black/[.03] text-2xl dark:bg-white/[.05]">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element -- the uploader's own file, before it's sent
+            <img src={preview} alt="" className="h-full w-full object-cover" />
+          ) : (
+            <span aria-hidden>🖼️</span>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col items-start gap-1.5">
+          <span className="max-w-full truncate text-[13px] text-muted">{file ? file.name : t.snowGlobeNoPicture}</span>
+          <input
+            ref={inputRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              pick(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          <Button type="button" variant="secondary" onClick={() => inputRef.current?.click()} disabled={sending}>
+            {file ? t.snowGlobeChange : t.snowGlobeChoose}
+          </Button>
+        </div>
+      </div>
+
+      {/* 2. Where it goes */}
+      <label className="mt-4 block">
+        <span className="block text-[14px] font-medium">{t.snowGlobeLabel}</span>
+        <input
+          type="text"
+          value={words}
+          maxLength={MAX_REQUEST_LENGTH}
+          disabled={sending}
+          onChange={(e) => setWords(e.target.value)}
+          placeholder={t.snowGlobePlaceholder}
+          className="mt-1.5 w-full rounded-[var(--radius-sm)] border border-border bg-transparent px-3 py-2 text-[14px] outline-none focus:ring-1 focus:ring-accent disabled:opacity-50"
+        />
+        <span className="mt-1 block text-[12px] text-muted">{t.snowGlobeOptional}</span>
+      </label>
+
+      {/* 3. Send */}
+      <div className="mt-4 flex justify-end">
+        <Button type="submit" disabled={!file || sending}>
+          {sending ? <Spinner /> : null}
+          {sending ? t.snowGlobeSending : t.snowGlobeSend}
+        </Button>
+      </div>
+    </form>
   );
 }
 
