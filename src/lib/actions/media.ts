@@ -316,10 +316,12 @@ function frameSourceAllows(source: string, host: string): boolean {
 }
 
 // The Snow Globe's picture (see 0056 and screenPages/SnowGlobe.tsx), from
-// its Edit Snow Globe: uploaded straight from the browser into the media
-// bucket, under pages/, then set on the row. Null goes back to the page's
-// own gingerbread house. The picture it had is removed once replaced.
-const PAGE_IMAGE_PATH = /^pages\/[0-9a-f-]{36}\.(webp|png|jpg)$/;
+// its Edit Snow Globe: an image picked from the library, copied under
+// pages/ in the media bucket, its own from then on — the original can be
+// replaced, moved or deleted without the globe going blank. Clearing it
+// goes back to the page's own gingerbread house. The copy it had is
+// removed once it's replaced.
+const PAGE_IMAGE_EXTENSIONS = [".webp", ".png", ".jpg", ".jpeg", ".gif", ".avif"];
 
 async function snowGlobeRow(id: string) {
   const { data: item, error } = await createAdminClient()
@@ -332,36 +334,56 @@ async function snowGlobeRow(id: string) {
   return item;
 }
 
-export async function createPageImageUploadUrl(id: string, extension: string) {
-  await requireEditable("media", id);
-  await snowGlobeRow(id);
-  if (![".webp", ".png", ".jpg"].includes(extension)) throw new Error("That kind of picture can't be used.");
-  const storagePath = `pages/${randomUUID()}${extension}`;
-  const { data, error } = await createAdminClient().storage.from(BUCKET).createSignedUploadUrl(storagePath);
-  if (error) throw new Error(error.message);
-  return { storagePath, token: data.token };
-}
-
-export async function setPageImage(id: string, path: string | null) {
+export async function setPageImageFromLibrary(id: string, mediaItemId: string) {
   const user = await requireEditable("media", id);
   const item = await snowGlobeRow(id);
-  // Only ever one of the slots above: anything else could name another
-  // file in the bucket, which replacing this picture would then delete.
-  if (path !== null && !PAGE_IMAGE_PATH.test(path)) throw new Error("That isn't an uploaded picture.");
-  if (path === item.page_image_path) return;
-
   const admin = createAdminClient();
-  const { error } = await admin.from("media_items").update({ page_image_path: path }).eq("id", id);
-  if (error) throw new Error(error.message);
-  if (item.page_image_path) {
-    const { error: removeError } = await admin.storage.from(BUCKET).remove([item.page_image_path]);
-    if (removeError) console.error("Failed to remove the Snow Globe's old picture:", removeError.message);
-  }
+  const { data: picked, error: pickedError } = await admin
+    .from("media_items")
+    .select("name, storage_path, media_type, deck_id")
+    .eq("id", mediaItemId)
+    .single();
+  if (pickedError) throw new Error(pickedError.message);
+  if (picked.media_type !== "image" || picked.deck_id) throw new Error("Only a picture can be shown in the Snow Globe.");
+  const dot = picked.storage_path.lastIndexOf(".");
+  const extension = dot >= 0 ? picked.storage_path.slice(dot).toLowerCase() : "";
+  if (!PAGE_IMAGE_EXTENSIONS.includes(extension)) throw new Error("That kind of picture can't be shown in the Snow Globe.");
+
+  const path = `pages/${randomUUID()}${extension}`;
+  const { error: copyError } = await admin.storage.from(BUCKET).copy(picked.storage_path, path);
+  if (copyError) throw new Error(copyError.message);
+  await swapPageImage(id, item, path);
   recordActivity(user, {
     action: "media.page_image",
     target: `media:${id}`,
-    summary: path ? `Set a new picture in ${quote(item.name)}` : `Put the gingerbread house back in ${quote(item.name)}`,
+    summary: `Set ${quote(item.name)} to show ${quote(picked.name)}`,
   });
+}
+
+export async function clearPageImage(id: string) {
+  const user = await requireEditable("media", id);
+  const item = await snowGlobeRow(id);
+  if (!item.page_image_path) return;
+  await swapPageImage(id, item, null);
+  recordActivity(user, {
+    action: "media.page_image",
+    target: `media:${id}`,
+    summary: `Put the gingerbread house back in ${quote(item.name)}`,
+  });
+}
+
+async function swapPageImage(id: string, item: { page_image_path: string | null }, path: string | null) {
+  const admin = createAdminClient();
+  const { error } = await admin.from("media_items").update({ page_image_path: path }).eq("id", id);
+  if (error) {
+    if (path) await admin.storage.from(BUCKET).remove([path]);
+    throw new Error(error.message);
+  }
+  // Only ever a copy of the globe's own: never a library file.
+  if (item.page_image_path?.startsWith("pages/")) {
+    const { error: removeError } = await admin.storage.from(BUCKET).remove([item.page_image_path]);
+    if (removeError) console.error("Failed to remove the Snow Globe's old picture:", removeError.message);
+  }
   revalidatePath("/library");
   revalidatePath("/dashboard");
 }

@@ -38,6 +38,18 @@ type Router = ReturnType<typeof useRouter>;
 // Folder id → upload link token (see 0024_folder_upload_links.sql). Null
 // where the tree is only a file picker, which then shows no link controls.
 const UploadLinksContext = createContext<Record<string, string> | null>(null);
+
+// The library the tree was given, for a row's own dialog that picks from
+// it with a tree of its own (Edit Snow Globe).
+export type TreeLibrary = { folders: Folder[]; media: MediaItem[]; uploaders: Record<string, string> };
+const TreeLibraryContext = createContext<TreeLibrary>({ folders: [], media: [], uploaders: {} });
+export function useTreeLibrary() {
+  return useContext(TreeLibraryContext);
+}
+
+// Whether a folder can be ticked, for all it holds, in selection mode —
+// not where one file is picked (see pickFolders).
+const FolderPickingContext = createContext(true);
 type FolderNode = Folder & { children: FolderNode[]; files: MediaItem[]; decks: DeckWithPages[]; posters: PosterWithParts[] };
 
 function buildTree(folders: Folder[], media: MediaItem[], decks: DeckWithPages[], posters: PosterWithParts[]) {
@@ -199,6 +211,7 @@ export function FileTree({
   dropTargetFolderId,
   uploadLinks,
   uploaders = NO_UPLOADERS,
+  pickFolders = true,
 }: {
   className?: string;
   folders: Folder[];
@@ -231,6 +244,9 @@ export function FileTree({
   uploadLinks?: Record<string, string>;
   // User id → short name, for Uploaded By.
   uploaders?: Record<string, string>;
+  // False where only one file is picked (Edit Snow Globe): folders then
+  // have no checkbox, and are only opened.
+  pickFolders?: boolean;
 }) {
   const router = useRouter();
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -292,6 +308,7 @@ export function FileTree({
     () => ({ users: uploaders, folders: new Map(folders.map((f) => [f.id, f.name])) }),
     [uploaders, folders],
   );
+  const treeLibrary = useMemo<TreeLibrary>(() => ({ folders, media, uploaders }), [folders, media, uploaders]);
   const query = search.trim().toLowerCase();
   const searching = query.length > 0;
   const { roots, rootFiles, rootDecks, rootPosters } = useMemo(() => {
@@ -454,6 +471,8 @@ export function FileTree({
   }
 
   return (
+    <TreeLibraryContext.Provider value={treeLibrary}>
+    <FolderPickingContext.Provider value={pickFolders}>
     <UploadLinksContext.Provider value={uploadLinks ?? null}>
     <UploadersContext.Provider value={uploaderNames}>
       {/* -mx-5 bleeds this whole section — the list and its sort bar — out
@@ -603,6 +622,8 @@ export function FileTree({
       </div>
     </UploadersContext.Provider>
     </UploadLinksContext.Provider>
+    </FolderPickingContext.Provider>
+    </TreeLibraryContext.Provider>
   );
 }
 
@@ -1247,6 +1268,7 @@ function FolderRow({
     onChevronClick();
   }
 
+  const foldersPickable = useContext(FolderPickingContext);
   const isHighlighted = selectionMode ? checkState === "all" : isUploadTarget;
   const itemCount = folder.children.length + folder.files.length + folder.decks.length + folder.posters.length;
 
@@ -1268,7 +1290,7 @@ function FolderRow({
       )}
     >
       <Checkbox
-        visible={selectionMode}
+        visible={selectionMode && foldersPickable}
         state={checkState === "some" ? "indeterminate" : checkState === "all"}
         onChange={onToggleSelect}
         collapsedClassName="-mr-2"
@@ -1398,7 +1420,8 @@ function FileRow({
   // The Website page's address is set from its "⋯" (see WebsiteDialog).
   const website = item.storage_path === "page:website";
   const [editingWebsite, setEditingWebsite] = useState(false);
-  // And the Snow Globe's picture (see SnowGlobeDialog).
+  // And the Snow Globe's picture, picked from the library (see
+  // SnowGlobeDialog).
   const snowGlobe = item.storage_path === "page:snowglobe";
   const [editingSnowGlobe, setEditingSnowGlobe] = useState(false);
   // Disabled during selection mode so picking files for a playlist and
@@ -1501,7 +1524,7 @@ function FileRow({
           {editable && snowGlobe && <MenuItem onClick={() => setEditingSnowGlobe(true)}>Edit Snow Globe…</MenuItem>}
           <MenuInfo>{kindLabel(item)}</MenuInfo>
           {website && <MenuInfo>{item.page_url ? new URL(item.page_url).host : "No address set"}</MenuInfo>}
-          {snowGlobe && <MenuInfo>{item.page_image_path ? "Its own picture" : "Gingerbread house"}</MenuInfo>}
+          {snowGlobe && <MenuInfo>{item.page_image_path ? "A picture from the library" : "Gingerbread house"}</MenuInfo>}
           {dimensions && <MenuInfo>{dimensions}</MenuInfo>}
           {item.media_type !== "page" && <MenuInfo>{formatBytes(item.size_bytes)}</MenuInfo>}
           {(item.folder_id || item.media_type !== "page") && <div className="my-1 border-t border-border" />}
