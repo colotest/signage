@@ -249,12 +249,13 @@ export function cleanRequest(request: string | null | undefined) {
 // on unless the request turns it off), which is also what carries a
 // request typed in German.
 export function instructionFor(request: string | null) {
-  const where = request ?? "in a natural, clearly visible spot in the scene";
-  return [
-    `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}.`,
-    "Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it.",
-    "Keep everything else in image 1 the same: composition, framing, every other object and all colours.",
-  ].join(" ");
+  // The sentence ends after the uploader's words: a full stop of their own
+  // would make two.
+  const where = request?.replace(/[\s.!?;,:]+$/, "");
+  if (!where) {
+    return "Add the main subject of image 2 to image 1, without image 2's background. Placement: as is appropriate in the context of image 1. Redraw image 2 to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.";
+  }
+  return `Add the main subject of image 2 to image 1, without image 2's background. Placement: ${where}. Redraw it to match image 1 exactly: the same art style, colour palette, level of detail and lighting, at a believable size for where it stands, with matching shadows and a little snow on it. Keep everything else in image 1 the same: composition, framing, every other object and all colours.`;
 }
 
 // ── FLUX.2: the painting ─────────────────────────────────────────────────
