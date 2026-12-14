@@ -321,12 +321,10 @@ function frameSourceAllows(source: string, host: string): boolean {
 // replaced, moved or deleted without the globe going blank. Clearing it
 // goes back to the page's own gingerbread house. The copy it had is
 // removed once it's replaced.
-const PAGE_IMAGE_EXTENSIONS = [".webp", ".png", ".jpg", ".jpeg", ".gif", ".avif"];
-
 async function snowGlobeRow(id: string) {
   const { data: item, error } = await createAdminClient()
     .from("media_items")
-    .select("name, storage_path, page_image_path")
+    .select("name, storage_path, page_image_path, page_media_id")
     .eq("id", id)
     .single();
   if (error) throw new Error(error.message);
@@ -334,25 +332,20 @@ async function snowGlobeRow(id: string) {
   return item;
 }
 
+// The globe links to the library file it shows rather than keeping a copy,
+// so a Replace of that file reaches it like any other use of the file (the
+// page follows the linked row; see screenPages/SnowGlobe).
 export async function setPageImageFromLibrary(id: string, mediaItemId: string) {
   const user = await requireEditable("media", id);
   const item = await snowGlobeRow(id);
-  const admin = createAdminClient();
-  const { data: picked, error: pickedError } = await admin
+  const { data: picked, error: pickedError } = await createAdminClient()
     .from("media_items")
-    .select("name, storage_path, media_type, deck_id")
+    .select("name, media_type, deck_id")
     .eq("id", mediaItemId)
     .single();
   if (pickedError) throw new Error(pickedError.message);
   if (picked.media_type !== "image" || picked.deck_id) throw new Error("Only a picture can be shown in the Snow Globe.");
-  const dot = picked.storage_path.lastIndexOf(".");
-  const extension = dot >= 0 ? picked.storage_path.slice(dot).toLowerCase() : "";
-  if (!PAGE_IMAGE_EXTENSIONS.includes(extension)) throw new Error("That kind of picture can't be shown in the Snow Globe.");
-
-  const path = `pages/${randomUUID()}${extension}`;
-  const { error: copyError } = await admin.storage.from(BUCKET).copy(picked.storage_path, path);
-  if (copyError) throw new Error(copyError.message);
-  await swapPageImage(id, item, path);
+  await swapPageImage(id, item, mediaItemId);
   recordActivity(user, {
     action: "media.page_image",
     target: `media:${id}`,
@@ -363,7 +356,7 @@ export async function setPageImageFromLibrary(id: string, mediaItemId: string) {
 export async function clearPageImage(id: string) {
   const user = await requireEditable("media", id);
   const item = await snowGlobeRow(id);
-  if (!item.page_image_path) return;
+  if (!item.page_image_path && !item.page_media_id) return;
   await swapPageImage(id, item, null);
   recordActivity(user, {
     action: "media.page_image",
@@ -372,14 +365,15 @@ export async function clearPageImage(id: string) {
   });
 }
 
-async function swapPageImage(id: string, item: { page_image_path: string | null }, path: string | null) {
+async function swapPageImage(id: string, item: { page_image_path: string | null }, mediaItemId: string | null) {
   const admin = createAdminClient();
-  const { error } = await admin.from("media_items").update({ page_image_path: path }).eq("id", id);
-  if (error) {
-    if (path) await admin.storage.from(BUCKET).remove([path]);
-    throw new Error(error.message);
-  }
-  // Only ever a copy of the globe's own: never a library file.
+  const { error } = await admin
+    .from("media_items")
+    .update({ page_media_id: mediaItemId, page_image_path: null })
+    .eq("id", id);
+  if (error) throw new Error(error.message);
+  // A copy made for the globe before pictures were linked (0056): its own,
+  // never a library file, and no longer needed.
   if (item.page_image_path?.startsWith("pages/")) {
     const { error: removeError } = await admin.storage.from(BUCKET).remove([item.page_image_path]);
     if (removeError) console.error("Failed to remove the Snow Globe's old picture:", removeError.message);

@@ -2,13 +2,14 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { isMotionFrozen } from "@/lib/animation/motionFreeze";
+import { createBrowserClient } from "@/lib/supabase/client";
 import { mediaPublicUrl, type MediaItem } from "@/types/domain";
 import { GingerbreadHouse } from "./GingerbreadHouse";
 
 // The inside of a snow globe, the size of the screen: a picture filling
-// it — one uploaded for it from the library (Edit Snow Globe…, kept on the
-// row as page_image_path), or until then a gingerbread house of its own on
-// a night sky — and big flakes of snow drifting down over it. Every minute
+// it — one picked for it from the library (Edit Snow Globe…, linked on the
+// row as page_media_id, so a Replace of that file shows here straight
+// away), or until then a gingerbread house of its own on a night sky — and big flakes of snow drifting down over it. Every minute
 // or two the globe is shaken: the snow whirls up, and settles again.
 //
 // The scene is all in the picture — ground, sky, whatever stands in the
@@ -174,13 +175,17 @@ export function SnowGlobe({
     return runGlobe(canvas, context, width / short, height / short, short * pixelScale, tuningRef, statsRef);
   }, [width, height, short, pixelScale]);
 
-  const imagePath = item?.page_image_path ?? null;
+  const picture = useLinkedPicture(item?.page_media_id ?? null);
+  // A copy made for the globe before pictures were linked (0056).
+  const imagePath = item?.page_media_id ? picture : (item?.page_image_path ?? null);
 
   return (
     <div ref={rootRef} className="relative h-full w-full overflow-hidden" style={{ background: sky(t) }}>
       {short > 0 && (
         <>
-          <Picture key={imagePath ?? ""} path={imagePath} width={width} height={height} short={short} />
+          {imagePath !== undefined && (
+            <Picture key={imagePath ?? ""} path={imagePath} width={width} height={height} short={short} />
+          )}
           <canvas ref={canvasRef} className="pointer-events-none absolute left-0 top-0 block h-full w-full" />
         </>
       )}
@@ -188,7 +193,56 @@ export function SnowGlobe({
   );
 }
 
-// The picture: the one uploaded for it, filling the screen, or else the
+// Where the library picture the globe is linked to is kept, followed live:
+// a Replace in the library repoints that row at a new file, and the globe
+// changes over as a screen showing the picture on its own would. undefined
+// until it's known — the sky alone, rather than the house for a moment —
+// and null if it's gone or no longer a picture, for the house.
+//
+// Each page remembers what it last found, so the globe coming round again
+// in a playlist starts with its picture rather than looking it up afresh.
+const linkedPaths = new Map<string, string | null>();
+let linkedChannels = 0;
+
+function useLinkedPicture(id: string | null): string | null | undefined {
+  const [found, setFound] = useState<{ id: string; path: string | null } | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    const supabase = createBrowserClient();
+    let live = true;
+    const take = (row: { storage_path?: string | null; media_type?: string | null } | null) => {
+      const path = row?.media_type === "image" && row.storage_path ? row.storage_path : null;
+      linkedPaths.set(id, path);
+      if (live) setFound({ id, path });
+    };
+    const look = async () => {
+      const { data, error } = await supabase.from("media_items").select("storage_path, media_type").eq("id", id).maybeSingle();
+      // Offline, or the like: keep whatever was there.
+      if (!error) take(data);
+    };
+    look();
+    const channel = supabase
+      .channel(`snowglobe-picture:${id}:${++linkedChannels}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "media_items", filter: `id=eq.${id}` }, (payload) =>
+        take(payload.new as { storage_path?: string | null; media_type?: string | null }),
+      )
+      // A reconnect doesn't replay what was missed while away.
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") look();
+      });
+    return () => {
+      live = false;
+      supabase.removeChannel(channel);
+    };
+  }, [id]);
+
+  if (!id) return null;
+  if (found?.id === id) return found.path;
+  return linkedPaths.get(id);
+}
+
+// The picture: the one picked for it, filling the screen, or else the
 // gingerbread house. An upload comes in once it has loaded, rather than
 // building up in stripes; one that can't be loaded leaves the house there.
 function Picture({ path, width, height, short }: { path: string | null; width: number; height: number; short: number }) {

@@ -1524,7 +1524,7 @@ function FileRow({
           {editable && snowGlobe && <MenuItem onClick={() => setEditingSnowGlobe(true)}>Edit Snow Globe…</MenuItem>}
           <MenuInfo>{kindLabel(item)}</MenuInfo>
           {website && <MenuInfo>{item.page_url ? new URL(item.page_url).host : "No address set"}</MenuInfo>}
-          {snowGlobe && <MenuInfo>{item.page_image_path ? "A picture from the library" : "Gingerbread house"}</MenuInfo>}
+          {snowGlobe && <MenuInfo>{item.page_media_id || item.page_image_path ? "A picture from the library" : "Gingerbread house"}</MenuInfo>}
           {dimensions && <MenuInfo>{dimensions}</MenuInfo>}
           {item.media_type !== "page" && <MenuInfo>{formatBytes(item.size_bytes)}</MenuInfo>}
           {(item.folder_id || item.media_type !== "page") && <div className="my-1 border-t border-border" />}

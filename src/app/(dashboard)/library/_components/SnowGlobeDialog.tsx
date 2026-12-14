@@ -20,9 +20,9 @@ const NO_SELECTION = new Set<string>();
 // The Snow Globe page's Edit Snow Globe, from its "⋯" in the library: the
 // picture filling the globe, the snow falling over it (see
 // screenPages/SnowGlobe), picked from the library's own file browser —
-// pictures only — in place of the page's gingerbread house. Saving copies
-// it for the globe (see setPageImageFromLibrary) and tells the screens
-// straight away.
+// pictures only — in place of the page's gingerbread house. Saving links
+// the globe to it (see setPageImageFromLibrary) and tells the screens
+// straight away; so does a Replace of that picture later.
 export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open: boolean; onClose: () => void }) {
   const router = useRouter();
   const library = useTreeLibrary();
@@ -47,6 +47,7 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
   // keeps inside their posters.
   const pictures = library.media.filter((media) => media.media_type === "image" && !media.deck_id);
   const picked = picture.kind === "library" ? pictures.find((media) => media.id === picture.id) : undefined;
+  const linked = item.page_media_id ? library.media.find((media) => media.id === item.page_media_id) : undefined;
 
   async function save() {
     setSaving(true);
@@ -73,12 +74,26 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
 
   // What the picture is to be, to show, and what to call it: null for the
   // house.
+  const kept =
+    picture.kind !== "keep"
+      ? null
+      : linked?.media_type === "image"
+        ? linked.storage_path
+        : item.page_media_id
+          ? null
+          : item.page_image_path;
   const shown = picked
     ? mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, picked.storage_path)
-    : picture.kind === "keep" && item.page_image_path
-      ? mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, item.page_image_path)
+    : kept
+      ? mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, kept)
       : null;
-  const label = picked ? picked.name : shown ? "The picture showing now" : "The gingerbread house";
+  const label = picked
+    ? picked.name
+    : picture.kind === "keep" && linked?.media_type === "image"
+      ? linked.name
+      : shown
+        ? "The picture showing now"
+        : "The gingerbread house";
 
   return (
     <Popup
@@ -131,7 +146,7 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
         </div>
         <p className="text-[12px] text-muted">
           Pick a picture from the library. It fills the whole screen, cropped to its shape, with the snow falling over it;
-          3840 × 2160 fits a landscape 4K screen exactly.
+          3840 × 2160 fits a landscape 4K screen exactly. Replacing that picture in the library changes the globe too.
         </p>
         {error && <p className="text-[13px] text-danger">{error}</p>}
         </div>

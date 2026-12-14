@@ -252,6 +252,9 @@ export type Database = {
           // The Snow Globe's own picture, in the media bucket (0056); null
           // for its gingerbread house, and on everything else.
           page_image_path: string | null;
+          // The library picture the Snow Globe shows (0057), linked so a
+          // Replace of it reaches the screens; it outranks page_image_path.
+          page_media_id: string | null;
         };
         Insert: {
           id?: string;
@@ -275,6 +278,7 @@ export type Database = {
           poster_part?: "screen" | "newsletter" | null;
           page_url?: string | null;
           page_image_path?: string | null;
+          page_media_id?: string | null;
         };
         Update: {
           id?: string;
@@ -298,6 +302,7 @@ export type Database = {
           poster_part?: "screen" | "newsletter" | null;
           page_url?: string | null;
           page_image_path?: string | null;
+          page_media_id?: string | null;
         };
         Relationships: [
           {
