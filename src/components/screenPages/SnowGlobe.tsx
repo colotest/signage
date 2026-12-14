@@ -183,9 +183,7 @@ export function SnowGlobe({
     <div ref={rootRef} className="relative h-full w-full overflow-hidden" style={{ background: sky(t) }}>
       {short > 0 && (
         <>
-          {imagePath !== undefined && (
-            <Picture key={imagePath ?? ""} path={imagePath} width={width} height={height} short={short} />
-          )}
+          <Pictures path={imagePath} width={width} height={height} short={short} />
           <canvas ref={canvasRef} className="pointer-events-none absolute left-0 top-0 block h-full w-full" />
         </>
       )}
@@ -242,24 +240,86 @@ function useLinkedPicture(id: string | null): string | null | undefined {
   return linkedPaths.get(id);
 }
 
+// How long a new picture takes to fade in over the one before.
+const PICTURE_FADE_MS = 700;
+
+type Layer = { path: string | null; loaded: boolean };
+
 // The picture: the one picked for it, filling the screen, or else the
-// gingerbread house. An upload comes in once it has loaded, rather than
-// building up in stripes; one that can't be loaded leaves the house there.
-function Picture({ path, width, height, short }: { path: string | null; width: number; height: number; short: number }) {
-  const [state, setState] = useState<"loading" | "loaded" | "failed">("loading");
-  if (!path || state === "failed") return <HouseScene width={width} height={height} short={short} />;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- a storage object, shown as it is
-    <img
-      src={mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, path)}
-      alt=""
-      draggable={false}
-      onLoad={() => setState("loaded")}
-      onError={() => setState("failed")}
-      className="pointer-events-none absolute inset-0 block h-full w-full object-cover transition-opacity duration-700"
-      style={{ opacity: state === "loaded" ? 1 : 0 }}
-    />
-  );
+// gingerbread house (path null). undefined while it isn't known yet.
+//
+// A new picture — an addition going in, a Replace, another one picked —
+// loads on top of the one showing, and fades in only once it's loaded in
+// full, rather than the old one going first and leaving the snow on the
+// bare sky; the one below goes once the fade is done. A picture that
+// can't be loaded leaves the one before it there, or the house.
+function Pictures({ path, width, height, short }: { path: string | null | undefined; width: number; height: number; short: number }) {
+  const [layers, setLayers] = useState<Layer[]>(path === undefined ? [] : [{ path, loaded: false }]);
+  const [current, setCurrent] = useState(path);
+  if (path !== current) {
+    setCurrent(path);
+    // Still being looked up: whatever's showing stays.
+    if (path !== undefined) {
+      setLayers((stack) => [
+        ...stack.filter((layer) => layer.path !== path),
+        { path, loaded: stack.find((layer) => layer.path === path)?.loaded ?? false },
+      ]);
+    }
+  }
+
+  const loaded = (which: string | null) =>
+    setLayers((stack) => stack.map((layer) => (layer.path === which ? { ...layer, loaded: true } : layer)));
+  const failed = (which: string | null) =>
+    setLayers((stack) => {
+      const rest = stack.filter((layer) => layer.path !== which);
+      return rest.length ? rest : [{ path: null, loaded: false }];
+    });
+
+  // The house is there at once; a frame's wait lets it fade in like the
+  // rest.
+  const houseWaiting = layers.some((layer) => layer.path === null && !layer.loaded);
+  useEffect(() => {
+    if (!houseWaiting) return;
+    const frame = requestAnimationFrame(() => loaded(null));
+    return () => cancelAnimationFrame(frame);
+  }, [houseWaiting]);
+
+  // Once the one on top is in, the ones below it go.
+  const top = layers.at(-1);
+  useEffect(() => {
+    if (!top?.loaded || layers.length < 2) return;
+    const timer = setTimeout(
+      () =>
+        setLayers((stack) => {
+          const at = stack.findIndex((layer) => layer.path === top.path);
+          return at > 0 && stack[at].loaded ? stack.slice(at) : stack;
+        }),
+      PICTURE_FADE_MS + 100,
+    );
+    return () => clearTimeout(timer);
+  }, [top?.path, top?.loaded, layers.length]);
+
+  return layers.map((layer) => (
+    <div
+      key={layer.path ?? ""}
+      className="pointer-events-none absolute inset-0 transition-opacity"
+      style={{ opacity: layer.loaded ? 1 : 0, transitionDuration: `${PICTURE_FADE_MS}ms` }}
+    >
+      {layer.path ? (
+        // eslint-disable-next-line @next/next/no-img-element -- a storage object, shown as it is
+        <img
+          src={mediaPublicUrl(process.env.NEXT_PUBLIC_SUPABASE_URL!, layer.path)}
+          alt=""
+          draggable={false}
+          onLoad={() => loaded(layer.path)}
+          onError={() => failed(layer.path)}
+          className="absolute inset-0 block h-full w-full object-cover"
+        />
+      ) : (
+        <HouseScene width={width} height={height} short={short} />
+      )}
+    </div>
+  ));
 }
 
 // The page's own scene, until a picture is uploaded: the gingerbread house
