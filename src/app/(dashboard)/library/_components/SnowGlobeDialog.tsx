@@ -53,8 +53,16 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
     setSaving(true);
     setError(null);
     try {
-      if (picture.kind === "library") await setPageImageFromLibrary(item.id, picture.id);
-      else if (picture.kind === "house") await clearPageImage(item.id);
+      const failed =
+        picture.kind === "library"
+          ? await setPageImageFromLibrary(item.id, picture.id)
+          : picture.kind === "house"
+            ? await clearPageImage(item.id)
+            : null;
+      if (failed) {
+        setError(failed);
+        return;
+      }
       router.refresh();
       onClose();
     } catch (err) {

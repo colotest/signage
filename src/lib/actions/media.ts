@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { unstable_rethrow } from "next/navigation";
 import { folderName, quote, recordActivity } from "@/lib/activity";
 import { requirePage } from "@/lib/auth/session";
 import { requireEditable } from "@/lib/auth/owned";
@@ -335,7 +336,36 @@ async function snowGlobeRow(id: string) {
 // The globe links to the library file it shows rather than keeping a copy,
 // so a Replace of that file reaches it like any other use of the file (the
 // page follows the linked row; see screenPages/SnowGlobe).
-export async function setPageImageFromLibrary(id: string, mediaItemId: string) {
+//
+// Both resolve to an error message to show (null once saved) rather than
+// throwing, as updateEvent does: a thrown error reaches a production page
+// only as Next's generic "Server Components render" message.
+export async function setPageImageFromLibrary(id: string, mediaItemId: string): Promise<string | null> {
+  return pageImageResult(() => linkPageImage(id, mediaItemId));
+}
+
+export async function clearPageImage(id: string): Promise<string | null> {
+  return pageImageResult(() => unlinkPageImage(id));
+}
+
+async function pageImageResult(save: () => Promise<void>) {
+  try {
+    await save();
+    return null;
+  } catch (err) {
+    // A sign-in redirect is thrown too, and must carry on as one.
+    unstable_rethrow(err);
+    const message = err instanceof Error ? err.message : "Couldn't save.";
+    // The database is behind the app: the column the link is kept in comes
+    // with a migration.
+    if (/page_media_id/.test(message)) {
+      return "The database needs migration 0057 (supabase/migrations/0057_snow_globe_linked_picture.sql) before a picture can be picked.";
+    }
+    return message;
+  }
+}
+
+async function linkPageImage(id: string, mediaItemId: string) {
   const user = await requireEditable("media", id);
   const item = await snowGlobeRow(id);
   const { data: picked, error: pickedError } = await createAdminClient()
@@ -353,7 +383,7 @@ export async function setPageImageFromLibrary(id: string, mediaItemId: string) {
   });
 }
 
-export async function clearPageImage(id: string) {
+async function unlinkPageImage(id: string) {
   const user = await requireEditable("media", id);
   const item = await snowGlobeRow(id);
   if (!item.page_image_path && !item.page_media_id) return;
