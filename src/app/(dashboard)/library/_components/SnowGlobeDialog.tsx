@@ -57,7 +57,15 @@ export function SnowGlobeDialog({ item, open, onClose }: { item: MediaItem; open
       router.refresh();
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't save.");
+      const message = err instanceof Error ? err.message : "Couldn't save.";
+      // A page opened before the app was last deployed calls the actions of
+      // the build it came with, which are gone: only a reload brings this
+      // page up to date.
+      setError(
+        /Server Action .* was not found/.test(message)
+          ? "The app has been updated since this page was opened. Reload the page and pick the picture again."
+          : message,
+      );
     } finally {
       setSaving(false);
     }
