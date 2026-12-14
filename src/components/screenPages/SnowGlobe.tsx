@@ -58,7 +58,7 @@ export const SNOW_GLOBE_TUNING = {
   // How fast the light wanders, and the flashes' hotspot with it.
   lightSpeed: 1,
   // The picture's height, as a fraction of the screen's short side.
-  picture: 0.58,
+  picture: 0.67,
   // The warm light round the picture, and the snowbank it stands in.
   glow: 1,
   ground: 1,
