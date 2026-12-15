@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { MAX_REQUEST_LENGTH } from "./limits";
 import { mediaPublicUrl, type SnowGlobeAddition } from "@/types/domain";
@@ -190,10 +190,13 @@ async function work(admin: Admin, addition: SnowGlobeAddition) {
   // The scene's own size, as asked for — read from the picture itself.
   const size = imageSize(bytes) ?? { width: picture.width, height: picture.height };
   const extension = contentType === "image/jpeg" ? ".jpg" : contentType === "image/webp" ? ".webp" : ".png";
-  const resultPath = `pages/snowglobe/${addition.id}${extension}`;
+  // A name of its own each time it's made: a remake (Change where it goes,
+  // Try again) at the same address as the one before would be served from
+  // the CDN's and browsers' caches as the old picture.
+  const resultPath = `pages/snowglobe/${addition.id}-${randomUUID().slice(0, 8)}${extension}`;
   const { error: uploadError } = await admin.storage
     .from(BUCKET)
-    .upload(resultPath, bytes, { contentType, upsert: true });
+    .upload(resultPath, bytes, { contentType });
   if (uploadError) throw new Error(uploadError.message);
 
   await settle(admin, addition.id, {
